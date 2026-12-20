@@ -1,0 +1,133 @@
+<view class="ios-page">
+  <!-- 1. iOS Apple ID 风格居中头像与用户编号 -->
+  <view class="hero-block">
+    <button class="avatar-trigger" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+      <image class="hero-avatar" src="{{ avatarUrl || '/assets/images/mascot_xyeyy.png' }}" mode="aspectFill" />
+      <view class="avatar-edit-bar">更换</view>
+    </button>
+
+    <view class="hero-name">{{ realName || nickName || '轻触头像联动微信' }}</view>
+    <view class="hero-sub" wx:if="{{ patientId && patientId !== 'default' }}">
+      <text>训练编号 · {{ patientId }}</text>
+    </view>
+    <view class="wx-status-pill {{ wxReady ? 'on' : '' }}">
+      <view class="wx-dot"></view>
+      <text>{{ wxReady ? '微信身份已就绪' : '正在连接微信...' }}</text>
+    </view>
+  </view>
+
+  <!-- 2. iOS Inset Grouped List：微信信息联动 -->
+  <view class="group-caption">微信联动</view>
+  <view class="ios-group">
+    <view class="ios-cell">
+      <text class="cell-lbl">微信昵称</text>
+      <input
+        class="cell-inp"
+        type="nickname"
+        value="{{ nickName }}"
+        bindinput="onNickInput"
+        bindblur="onNickInput"
+        placeholder="轻触使用微信昵称"
+        placeholder-class="inp-ph"
+      />
+    </view>
+    <view class="cell-sep"></view>
+    <view class="ios-cell">
+      <text class="cell-lbl">微信手机号</text>
+      <view class="cell-right">
+        <text class="cell-val" wx:if="{{ phoneBound }}">{{ phoneMask }}</text>
+        <button wx:else class="wx-link-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">一键授权绑定 ›</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 3. iOS Inset Grouped List：基础信息 -->
+  <view class="group-caption">基础信息</view>
+  <view class="ios-group">
+    <view class="ios-cell">
+      <text class="cell-lbl">姓名 / 昵称</text>
+      <input
+        class="cell-inp"
+        value="{{ realName }}"
+        bindinput="onNameInput"
+        placeholder="如：林女士"
+        placeholder-class="inp-ph"
+      />
+    </view>
+    <view class="cell-sep"></view>
+    <view class="ios-cell">
+      <text class="cell-lbl">训练部位</text>
+      <picker class="cell-picker" mode="selector" range="{{ muscleOptions }}" value="{{ muscleIndex }}" bindchange="onMusclePick">
+        <view class="picker-val">
+          <text class="{{ muscle ? 'val-txt' : 'inp-ph' }}">{{ muscle || '请选择训练肌群' }}</text>
+          <text class="chev">›</text>
+        </view>
+      </picker>
+    </view>
+    <view class="cell-sep"></view>
+    <view class="ios-cell stage-cell">
+      <view class="stage-top">
+        <text class="cell-lbl">训练强度</text>
+        <text class="stage-desc">{{ stageDesc }}</text>
+      </view>
+      <view class="ios-seg">
+        <view
+          wx:for="{{ stages }}"
+          wx:key="id"
+          class="seg-opt {{ presetId === item.id ? 'active' : '' }}"
+          data-id="{{ item.id }}"
+          data-label="{{ item.stage }}"
+          data-desc="{{ item.desc }}"
+          bindtap="onSelectStage"
+        >{{ item.short }}</view>
+      </view>
+    </view>
+  </view>
+
+  <block wx:if="{{ hasExisting }}">
+    <view class="group-caption">首次发力习惯 · 仅本机</view>
+    <view class="ios-group" wx:if="{{ habit && habit.muscle === muscle }}">
+      <view class="ios-cell"><text class="cell-lbl">典型净峰值</text><text class="cell-val">{{ habit.peakMv }} mV</text></view>
+      <view class="cell-sep"></view>
+      <view class="ios-cell"><text class="cell-lbl">发力时长</text><text class="cell-val">{{ habit.durationMs }} ms</text></view>
+      <view class="cell-sep"></view>
+      <view class="ios-cell"><text class="cell-lbl">达峰 / 回落</text><text class="cell-val">{{ habit.riseMs }} / {{ habit.releaseMs }} ms</text></view>
+    </view>
+    <view class="group-caption" wx:else>在首页连接传感器后，完成 3 次发力与放松。</view>
+    <block wx:if="{{ habit && habit.muscle === muscle }}">
+      <view class="group-caption">取 3 次中位数，按 100 ms 窗口估算时间。</view>
+      <block wx:if="{{history.length}}">
+        <view class="group-caption">最近 {{history.length}} 次静息基线 · {{history[0].location}} · 同一设备</view>
+        <view class="ios-group">
+          <view class="ios-cell" wx:for="{{history}}" wx:key="recordedAt">
+            <text class="cell-lbl">{{item.date}} {{item.mark ? '· ' + item.mark : ''}}</text>
+            <text class="cell-val">{{item.baselineMv}} mV</text>
+          </view>
+        </view>
+      </block>
+    </block>
+  </block>
+
+  <!-- 4. 合规隐私协议勾选（默认不勾选） -->
+  <view class="agree-row" bindtap="onToggleAgree">
+    <view class="ios-check {{ agreedPrivacy ? 'checked' : '' }}">
+      <text wx:if="{{ agreedPrivacy }}" class="chk-mark">✓</text>
+    </view>
+    <view class="agree-txt">
+      我已阅读并同意
+      <text class="ios-link" catchtap="onShowPrivacy">《用户隐私保护指引》</text>与
+      <text class="ios-link" catchtap="onShowDisclaimer">《使用安全须知》</text>
+    </view>
+  </view>
+
+  <!-- 5. Apple Blue 主按钮与次级操作 -->
+  <view class="ios-primary-btn" hover-class="btn-tap" bindtap="onSubmit">保存并同步档案</view>
+
+  <view class="ios-group mt-28" wx:if="{{ hasExisting }}">
+    <view class="ios-cell center-cell" bindtap="onLogout">
+      <text class="danger-txt">清除本地档案</text>
+    </view>
+  </view>
+
+  <view class="guest-link" bindtap="onGuestSkip">暂不登记，游客体验</view>
+</view>

@@ -1,0 +1,6 @@
+{
+  "usingComponents": { "placement-guide": "/components/placement-guide/index" },
+  "navigationStyle": "custom",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
+}

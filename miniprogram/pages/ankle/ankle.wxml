@@ -1,0 +1,78 @@
+<view class="ank-page {{ mode === 'keep' ? 'is-keep' : 'is-beat' }}">
+  <view class="ank-top" style="padding-top: {{ statusBarHeight + 6 }}px;">
+    <view class="ank-back" bindtap="onBack">‹ 返回</view>
+    <view class="ank-sw">
+      <view class="ank-sw-item {{ mode === 'keep' ? 'active' : '' }}" data-mode="keep" bindtap="switchMode">锻炼模式</view>
+      <view class="ank-sw-item {{ mode === 'beat' ? 'active' : '' }}" data-mode="beat" bindtap="switchMode">娱乐模式</view>
+    </view>
+    <view class="ank-done-btn" bindtap="onFinishTap">完成打卡</view>
+  </view>
+
+  <view class="ank-strip">
+    <view class="ank-strip-l">
+      <view class="ank-foot-pill" bindtap="toggleFoot">{{ foot === 'right' ? '右脚 R' : '左脚 L' }} ⇄</view>
+      <text class="ank-set-num">{{ statusCounterText }}</text>
+    </view>
+    <view class="ank-phase-tag">{{ phaseLabel }}</view>
+  </view>
+
+  <view class="ank-stage">
+    <canvas id="ankleCanvas" type="2d" class="ank-canvas"></canvas>
+  </view>
+
+  <view class="ank-bar">
+    <view class="ank-btn is-ghost" bindtap="togglePause">{{ paused ? '继续' : '暂停' }}</view>
+    <view class="ank-btn is-ghost" wx:if="{{ showSkipCal }}" bindtap="skipCalibration">跳过校准</view>
+    <view class="ank-btn is-hold {{ simHolding ? 'pressing' : '' }}" wx:if="{{ !bleConnected }}" bindtouchstart="onHoldStart" bindtouchend="onHoldEnd" bindtouchcancel="onHoldEnd">按住踩油门</view>
+    <view class="ank-btn is-auto {{ autoDemo ? 'active' : '' }}" wx:if="{{ !bleConnected }}" bindtap="toggleAuto">自动演示</view>
+    <view class="ank-btn is-ghost" bindtap="openTable">7天表</view>
+    <text class="ank-mv {{ overRedline ? 'is-red' : '' }}">{{ liveRmsText }} mV</text>
+  </view>
+
+  <!-- 7天打卡表弹层 -->
+  <view class="ank-modal" wx:if="{{ showTable }}">
+    <view class="ank-mask" bindtap="closeTable"></view>
+    <view class="ank-sheet">
+      <view class="ank-sh-head">
+        <text class="ank-sh-title">踝泵运动 7 天打卡执行表</text>
+        <text class="ank-sh-close" bindtap="closeTable">完成</text>
+      </view>
+      <view class="ank-tbl-head">
+        <text class="th c-day">日期</text>
+        <text class="th">早9点</text>
+        <text class="th">午13点</text>
+        <text class="th">下午17</text>
+        <text class="th">晚21点</text>
+      </view>
+      <scroll-view scroll-y class="ank-tbl-body">
+        <view class="ank-tbl-row {{ item.isToday ? 'is-today' : '' }}" wx:for="{{ days }}" wx:key="date">
+          <text class="td c-day">第{{ item.dayIndex }}天</text>
+          <text class="td {{ s.status === 'done' ? 'ok' : (s.status === 'partial' ? 'part' : 'none') }}" wx:for="{{ item.slots }}" wx:for-item="s" wx:key="key">{{ s.status === 'done' ? ('✓' + s.sets) : (s.sets > 0 ? (s.sets + '/' + s.targetSets) : '—') }}</text>
+        </view>
+      </scroll-view>
+      <view class="ank-note">
+        <text class="ank-note-line">1. 足背伸（勾脚尖）：脚尖朝身体勾起约 30°，保持 3–5 秒放松；</text>
+        <text class="ank-note-line">2. 足跖屈（绷脚尖）：脚尖向下踩油门约 50°，保持 3–5 秒回位；</text>
+        <text class="ank-note-line">3. 踝关节环绕：顺时针、逆时针各平缓绕 1 圈。</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 完成结算弹层 -->
+  <view class="ank-modal" wx:if="{{ showDone }}">
+    <view class="ank-mask" bindtap="closeDone"></view>
+    <view class="ank-sheet is-center">
+      <view class="ank-done-badge">✓ 今日时段打卡已同步</view>
+      <view class="ank-done-big">{{ finalSets }} <text class="ank-done-sm">/ {{ targetSets }} 组</text></view>
+      <view class="ank-done-row">
+        <view class="ank-done-box"><text class="dk">训练脚别</text><text class="dv">{{ foot === 'right' ? '右脚 R' : '左脚 L' }}</text></view>
+        <view class="ank-done-box"><text class="dk">保持达标率</text><text class="dv green">{{ finalRate }}%</text></view>
+        <view class="ank-done-box"><text class="dk">训练时长</text><text class="dv">{{ finalDur }}s</text></view>
+      </view>
+      <view class="ank-done-actions">
+        <view class="ank-act-pri" bindtap="restartSession">再来一轮</view>
+        <view class="ank-act-sec" bindtap="goHome">返回首页</view>
+      </view>
+    </view>
+  </view>
+</view>

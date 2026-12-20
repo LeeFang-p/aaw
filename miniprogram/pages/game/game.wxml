@@ -1,0 +1,327 @@
+<view class="arcade-screen">
+  <!-- 已有游戏留在原页，位置检查结束后再由用户继续。 -->
+  <view class="modal-screen" wx:if="{{ showFit }}">
+    <image class="modal-bg" src="{{ guide.cover }}" mode="aspectFill" />
+    <view class="modal-scrim"></view>
+    <view class="stage-board fit-board">
+      <view class="fit-heading">佩戴位置检查</view>
+      <placement-guide charging="{{charging}}" phase="{{ bleLeadOff ? 'fit' : guidePhase }}" muscle="{{ fitMuscle }}"
+        note="{{calibrating && fitRequired ? '已完成 ' + fitCycles + ' / ' + fitRequired + ' 次 · 请跟随上方提示' : '先静息 3 秒，再按提示轻柔发力、放松。'}}" />
+      <view class="power-reminder" wx:if="{{charging}}">已暂停校准和训练</view>
+      <view wx:else class="precheck-box {{ !bleConnected || !hasRaw || bleLeadOff ? 'is-warn' : 'is-ok' }}">
+        <view class="pc-title" wx:if="{{ !bleConnected }}">传感器已断开</view>
+        <view class="pc-title" wx:elif="{{ !hasRaw }}">{{ linkHint || '等待肌电数据' }}</view>
+        <view class="pc-title" wx:elif="{{ bleLeadOff }}">信号异常，请检查触点</view>
+        <view class="pc-title" wx:else>实时信号 {{ liveRmsMv }} mV</view>
+        <view class="pc-sub-hint" wx:if="{{ calMessage }}">{{ calMessage }}</view>
+      </view>
+      <view class="play-big-btn" wx:if="{{ !bleConnected }}" bindtap="onGuideReconnect">重连传感器</view>
+      <view class="play-big-btn is-locked" wx:elif="{{ !charging && !hasRaw && !calibrating }}">等待肌电数据</view>
+      <view class="play-big-btn" wx:elif="{{ !charging }}" bindtap="onQuickCalibrate">
+        {{ calibrating ? (calProgress < 100 ? '取消采集 · ' + calProgress + '%' : '取消发力检查') : '开始 3 秒静息校准' }}
+      </view>
+      <view class="back-text-link" wx:if="{{ bleConnected && hasRaw && !bleLeadOff && !calibrating }}" bindtap="onSkipFit">跳过校准，直接开始 ›</view>
+      <view class="back-text-link" wx:if="{{ !showResult && !showGuide && !calibrating }}" bindtap="onFinishSession">结束并结算</view>
+      <view class="back-text-link" bindtap="onBackTap">返回大厅 ›</view>
+    </view>
+  </view>
+
+  <!-- 1. 局内：100% 全屏游戏画布（顶部毛玻璃导航、计分牌、底部肌电监测与长按投篮均原生绘制在画布上） -->
+  <canvas
+    wx:if="{{ !showForceTest && !showFit && !showGuide && !paused && !showResult }}"
+    type="2d"
+    id="gameCanvas"
+    class="fullscreen-canvas"
+    bindtouchstart="onCanvasTouch"
+    bindtouchmove="onCanvasTouchMove"
+    bindtouchend="onCanvasTouchEnd"
+    bindtouchcancel="onCanvasTouchEnd"
+  ></canvas>
+
+  <!-- 2. Apple Arcade 极简开局卡片（无重复返回、无厚重木框、信息一屏清爽聚焦） -->
+  <view class="modal-screen" wx:if="{{ !showForceTest && !showFit && showGuide && !showResult }}">
+    <image class="modal-bg" src="{{ guide.cover }}" mode="aspectFill" />
+    <view class="modal-scrim"></view>
+
+    <!-- 顶部与微信右侧胶囊水平对齐的毛玻璃返回 + 音效胶囊 -->
+    <view class="top-back-row" style="top: {{ navTopPx || hudTopPx }}px; height: {{ navHeightPx || 32 }}px;">
+      <view class="apple-nav-pill">
+        <view class="anp-btn" hover-class="anp-down" bindtap="onBackTap">
+          <view class="back-chevron"></view>
+        </view>
+        <view class="anp-sep"></view>
+        <view class="anp-btn anp-sound" hover-class="anp-down" bindtap="onToggleMute">
+          <view class="wave-ic {{ muted ? 'off' : '' }}">
+            <view class="wv w1"></view><view class="wv w2"></view><view class="wv w3"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="stage-board apple-card">
+      <!-- 沉浸封面头图 + 内嵌标题渐变 -->
+      <view class="hero-window">
+        <image class="hero-art" src="{{ guide.cover }}" mode="aspectFill" />
+        <view class="hero-grad">
+          <view class="hero-title-row">
+            <text class="hero-main-title">{{ guide.title }}</text>
+            <text class="hero-sub-tag">{{ guide.tag }}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 3 格清爽机制卡片 -->
+      <view class="mechanic-grid">
+        <view class="mech-card" wx:for="{{ guide.tiles }}" wx:key="label">
+          <image class="mech-sprite" src="{{ item.img }}" mode="aspectFit" />
+          <view class="mech-title">{{ item.label }}</view>
+          <view class="mech-sub">{{ item.sub }}</view>
+        </view>
+      </view>
+
+      <!-- 合一式个人肌电灵敏度与安全红线状态条 -->
+      <view class="pf-pill {{ hasPersonalForce ? 'is-ready' : '' }}" hover-class="anp-down" bindtap="onOpenForceTest">
+        <view class="pf-dot {{ hasPersonalForce ? 'ok' : '' }}"></view>
+        <text class="pf-txt" wx:if="{{ hasPersonalForce }}">已匹配个人握力 · 峰值 {{ pfPeakMv }}mV（红线 {{ config.dangerThresholdMv }}mV）</text>
+        <text class="pf-txt" wx:else>每人握力不同 · 建议先 4 秒测力自适应（红线 {{ config.dangerThresholdMv }}mV）</text>
+        <text class="pf-act">{{ hasPersonalForce ? '重测 ›' : '测力 ›' }}</text>
+      </view>
+
+      <!-- 仅在蓝牙异常或断连时才出现轻量提醒 -->
+      <view class="precheck-box is-warn" wx:if="{{ sourceMode === 'ble' && (!bleConnected || charging || bleLeadOff) }}">
+        <view class="pc-head">
+          <view class="pc-head-l">
+            <view class="pc-dot {{ !bleConnected ? 'd-off' : 'd-warn' }}"></view>
+            <text class="pc-title" wx:if="{{ !bleConnected }}">传感器蓝牙已断开</text>
+            <text class="pc-title" wx:elif="{{ charging }}">充电保护中，请拔掉充电线</text>
+            <text class="pc-title" wx:else>请将传感器电极贴紧皮肤</text>
+          </view>
+          <view class="pc-reconn" wx:if="{{ !bleConnected }}" bindtap="onGuideReconnect">重连</view>
+        </view>
+      </view>
+
+      <!-- 主次分明的 Apple 启动按钮组 -->
+      <view class="dual-start-row">
+        <view
+          wx:if="{{ !hasPersonalForce }}"
+          class="test-cal-btn {{ sourceMode === 'ble' && (!bleConnected || charging) ? 'is-locked' : '' }}"
+          hover-class="ft-btn-down"
+          bindtap="onOpenForceTest"
+        >
+          <text>先测力校准</text>
+        </view>
+        <view
+          class="play-big-btn dual-main {{ sourceMode === 'ble' && (!bleConnected || charging || bleLeadOff) ? 'is-locked' : '' }}"
+          hover-class="ft-btn-down"
+          bindtap="onStartFromGuide"
+        >
+          <text>{{ sourceMode === 'ble' && !bleConnected ? '请先连接传感器' : '开始训练' }}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 3. Apple 极简暂停卡片 -->
+  <view class="modal-screen" wx:if="{{ !showForceTest && !showFit && paused && !showGuide && !showResult }}">
+    <image class="modal-bg" src="{{ guide.cover }}" mode="aspectFill" />
+    <view class="modal-scrim"></view>
+
+    <view class="stage-board apple-card compact">
+      <view class="pause-pill-tag">已暂停</view>
+      <view class="pause-title">{{ guide.title }}</view>
+      <view class="pause-metrics">
+        <view class="pm-item">
+          <text class="pm-val">{{ score }}</text>
+          <text class="pm-lbl">当前得分</text>
+        </view>
+        <view class="pm-sep"></view>
+        <view class="pm-item">
+          <text class="pm-val is-green">{{ complianceRate }}%</text>
+          <text class="pm-lbl">控力达标</text>
+        </view>
+      </view>
+
+      <view class="play-big-btn" hover-class="ft-btn-down" bindtap="onTogglePause">
+        <text>继续训练</text>
+      </view>
+      <view class="settle-big-btn mt-18" hover-class="ft-btn-down" bindtap="onFinishSession">
+        <text>完成并结算</text>
+      </view>
+
+      <view class="board-tools">
+        <view class="tool-chip" hover-class="anp-down" bindtap="onOpenForceTest">重测握力</view>
+        <view class="tool-chip" hover-class="anp-down" bindtap="onOpenGuide">玩法说明</view>
+        <view class="tool-chip" hover-class="anp-down" bindtap="onBackTap">退出大厅</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 5. Apple 极简个人发力测试校准弹窗（4 秒两步：静息基线 + 舒适握拳峰值） -->
+  <view class="modal-screen" wx:if="{{ showForceTest }}">
+    <image class="modal-bg" src="{{ guide.cover }}" mode="aspectFill" />
+    <view class="modal-scrim"></view>
+
+    <view class="ft-card">
+      <view class="ft-close" bindtap="onCloseForceTest">✕</view>
+
+      <!-- Step 1: 1.5s 放松采集 -->
+      <block wx:if="{{ ftStage === 'rest' }}">
+        <view class="ft-step-pill">第 1 步 / 共 2 步</view>
+        <view class="ft-title">保持手部放松</view>
+        <view class="ft-sub">自然放下手臂，正在记录你的静息底噪</view>
+        <view class="ft-bar-bg">
+          <view class="ft-bar-fg is-blue" style="width: {{ ftProgress }}%;"></view>
+        </view>
+        <view class="ft-pct">{{ ftProgress }}%</view>
+      </block>
+
+      <!-- Step 2: 2.8s 握拳测试 -->
+      <block wx:elif="{{ ftStage === 'flex' }}">
+        <view class="ft-step-pill is-green">第 2 步 / 共 2 步</view>
+        <view class="ft-title">现在用力握拳 1–2 次</view>
+        <view class="ft-sub">按你玩游戏舒服的力度握拳，自动捕捉最高值</view>
+
+        <view class="ft-live-box">
+          <view class="ft-num-row">
+            <text class="ft-big-num">{{ ftLiveMv }}</text>
+            <text class="ft-unit">mV</text>
+          </view>
+          <view class="ft-peak-tag">最高 {{ ftPeakMv }} mV</view>
+        </view>
+
+        <view class="ft-meter-bg">
+          <view class="ft-meter-fg" style="width: {{ ftLiveMv > 140 ? 100 : (ftLiveMv / 1.4) }}%;"></view>
+        </view>
+
+        <view class="ft-time-bar">
+          <view class="ft-time-fg" style="width: {{ ftProgress }}%;"></view>
+        </view>
+
+        <view class="ft-sim-btn" wx:if="{{ sourceMode === 'simulator' }}" bindtap="onSimFlexInTest">
+          模拟用力握拳
+        </view>
+      </block>
+
+      <!-- 未检测到明显发力：一键重测第 2 步或用轻柔模式开始 -->
+      <block wx:elif="{{ ftStage === 'retry' }}">
+        <view class="ft-step-pill is-warn">提示</view>
+        <view class="ft-title">未捕捉到明显握拳</view>
+        <view class="ft-sub">请确认电极紧贴肌肉部位，再握拳试一次</view>
+        <view class="ft-btn primary" hover-class="ft-btn-down" bindtap="onRetryFlexOnly">再测一次握拳</view>
+        <view class="ft-link" bindtap="onUseGentleDefault">按轻柔力度直接开始 (18 mV)</view>
+      </block>
+
+      <!-- Step 3: 完成校准 -->
+      <block wx:else>
+        <view class="ft-ok-badge"><view class="ft-ok-check"></view></view>
+        <view class="ft-title">个人发力已匹配</view>
+        <view class="ft-sub">已根据你的实际肌电强度调整本局灵敏度</view>
+
+        <view class="ft-metrics">
+          <view class="ft-m-col">
+            <text class="ft-m-val">{{ pfRestMv }}</text>
+            <text class="ft-m-lbl">静息 mV</text>
+          </view>
+          <view class="ft-m-sep"></view>
+          <view class="ft-m-col">
+            <text class="ft-m-val is-hi">{{ pfPeakMv }}</text>
+            <text class="ft-m-lbl">握拳峰值 mV</text>
+          </view>
+          <view class="ft-m-sep"></view>
+          <view class="ft-m-col">
+            <text class="ft-m-val">{{ pfTrigMv }}</text>
+            <text class="ft-m-lbl">触发线 mV</text>
+          </view>
+        </view>
+
+        <view class="ft-btn primary is-green" hover-class="ft-btn-down" bindtap="onStartAfterForceTest">开始游戏</view>
+        <view class="ft-link" bindtap="onRestartForceTest">重新测试</view>
+      </block>
+    </view>
+  </view>
+
+  <!-- 4. 三星通关 / PK 胜负结算面板（胜利金光礼花 vs 失败冷蓝钢盾） -->
+  <view class="modal-screen {{ battleMode && battleOutcome === 'lose' ? 'screen-defeat' : '' }}" wx:if="{{ !showFit && showResult }}">
+    <image class="modal-bg" src="{{ guide.cover }}" mode="aspectFill" />
+    <view class="modal-scrim {{ battleMode && battleOutcome === 'lose' ? 'scrim-defeat' : '' }}"></view>
+
+    <!-- 仅胜利或单人通关显示旋转圣光与彩色礼花 -->
+    <view class="victory-rays" wx:if="{{ !battleMode || battleOutcome === 'win' }}"></view>
+    <view class="confetti-layer" wx:if="{{ !battleMode || battleOutcome === 'win' }}">
+      <view class="cf cf-1"></view><view class="cf cf-2"></view><view class="cf cf-3"></view><view class="cf cf-4"></view>
+      <view class="cf cf-5"></view><view class="cf cf-6"></view><view class="cf cf-7"></view><view class="cf cf-8"></view>
+      <view class="cf cf-9"></view><view class="cf cf-10"></view><view class="cf cf-11"></view><view class="cf cf-12"></view>
+    </view>
+
+    <!-- 失败专属冷蓝微雨氛围 -->
+    <view class="defeat-rain" wx:if="{{ battleMode && battleOutcome === 'lose' }}">
+      <view class="rain-drop rd1"></view><view class="rain-drop rd2"></view><view class="rain-drop rd3"></view>
+      <view class="rain-drop rd4"></view><view class="rain-drop rd5"></view><view class="rain-drop rd6"></view>
+    </view>
+
+    <view class="stage-board apple-card result-card {{ battleMode ? ('is-' + battleOutcome) : '' }}">
+      <view class="result-badge {{ battleMode && battleOutcome === 'lose' ? 'is-defeat' : '' }}">
+        <text wx:if="{{ battleMode && battleOutcome === 'win' }}">PK 获胜 · {{ battleOutcomeTitle }}</text>
+        <text wx:elif="{{ battleMode && battleOutcome === 'lose' }}">差一点就赢了</text>
+        <text wx:elif="{{ battleMode && battleOutcome === 'draw' }}">势均力敌</text>
+        <text wx:else>{{ earnedStars === 3 ? '完美三星完成' : '训练完成' }}</text>
+      </view>
+
+      <!-- 胜利/单人：3D 金星舞台；失败：灰暗星辰 + 鼓励语 -->
+      <view class="stars-stage {{ battleMode && battleOutcome === 'lose' ? 'stars-defeat' : '' }}">
+        <image class="v-star s1 {{ earnedStars >= 1 ? 'lit' : 'dim' }}" src="/assets/images/star_gold.png" mode="aspectFit" />
+        <image class="v-star s2 big {{ earnedStars >= 2 ? 'lit' : 'dim' }}" src="/assets/images/star_gold.png" mode="aspectFit" />
+        <image class="v-star s3 {{ earnedStars >= 3 ? 'lit' : 'dim' }}" src="/assets/images/star_gold.png" mode="aspectFit" />
+      </view>
+      <view class="outcome-sub" wx:if="{{ battleMode }}">
+        {{ battleOutcome === 'win' ? '表现太棒了，成功击败对手！' : (battleOutcome === 'lose' ? '只差一点点，调整节奏再来一局！' : '双方实力不相上下，再分高下！') }}
+      </view>
+
+      <!-- 对战双人比分对比牌（清晰标出胜方徽章） -->
+      <view class="vs-result-row {{ battleOutcome === 'lose' ? 'row-defeat' : '' }}" wx:if="{{ battleMode }}">
+        <view class="vsr-side me {{ battleOutcome === 'win' ? 'side-winner' : (battleOutcome === 'lose' ? 'side-loser' : '') }}">
+          <view class="win-crown" wx:if="{{ battleOutcome === 'win' }}">胜</view>
+          <text class="vsr-lbl">己方得分</text>
+          <text class="vsr-val">{{ score }}</text>
+        </view>
+        <view class="vsr-mid {{ battleOutcome === 'lose' ? 'mid-defeat' : '' }}">VS</view>
+        <view class="vsr-side opp {{ battleOutcome === 'lose' ? 'side-winner-opp' : (battleOutcome === 'win' ? 'side-loser' : '') }}">
+          <view class="win-crown opp" wx:if="{{ battleOutcome === 'lose' }}">胜</view>
+          <text class="vsr-lbl">{{ opponentName }}</text>
+          <text class="vsr-val">{{ opponentScore }}</text>
+        </view>
+      </view>
+
+      <view class="score-plaque" wx:else>
+        <text class="sp-lbl">本局得分</text>
+        <text class="sp-val">{{ score }}</text>
+      </view>
+
+      <!-- 全程零越线 · 稳控守护勋章 -->
+      <view class="guard-badge" wx:if="{{ zeroRedlineBadge }}">
+        <text class="gb-ico">🛡️</text>
+        <text class="gb-txt">稳控守护勋章 · 全程零越线 +30</text>
+      </view>
+
+      <view class="stat-trio">
+        <view class="st-cell">
+          <text class="st-v">{{ complianceRate }}%</text>
+          <text class="st-k">达标率</text>
+        </view>
+        <view class="st-cell">
+          <text class="st-v">{{ finalMaxRms }}mV</text>
+          <text class="st-k">肌电峰值</text>
+        </view>
+        <view class="st-cell">
+          <text class="st-v {{ alertCount > 0 ? 'warn' : 'ok' }}">{{ alertCount === 0 ? '零超标' : (alertCount + '次超标') }}</text>
+          <text class="st-k">红线安全</text>
+        </view>
+      </view>
+
+      <view class="play-big-btn {{ battleMode && battleOutcome === 'lose' ? 'btn-rematch' : '' }}" hover-class="ft-btn-down" bindtap="onReplay">
+        <text>{{ battleMode && battleOutcome === 'lose' ? '再来一局挑战' : '再来一局' }}</text>
+      </view>
+      <view class="back-text-link" bindtap="onGoHome">返回游戏大厅</view>
+    </view>
+  </view>
+</view>

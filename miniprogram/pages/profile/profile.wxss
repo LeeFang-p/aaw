@@ -1,0 +1,335 @@
+.ios-page {
+  min-height: 100vh;
+  background: #f2f2f7;
+  padding: 28rpx 32rpx 64rpx;
+  box-sizing: border-box;
+  color: #1d1d1f;
+}
+
+/* 1. Apple ID Hero Avatar Header */
+.hero-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 16rpx 0 34rpx;
+}
+
+.avatar-trigger {
+  position: relative;
+  width: 164rpx !important;
+  min-width: 164rpx !important;
+  max-width: 164rpx !important;
+  height: 164rpx !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden;
+  background: #ffffff;
+  border: 4rpx solid #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
+  line-height: 1;
+}
+
+.avatar-trigger::after {
+  border: none;
+}
+
+.hero-avatar {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.avatar-edit-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44rpx;
+  line-height: 44rpx;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.46);
+  color: #ffffff;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.hero-name {
+  margin-top: 20rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  letter-spacing: -0.5rpx;
+  color: #1d1d1f;
+}
+
+.hero-sub {
+  margin-top: 8rpx;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 23rpx;
+  color: #86868b;
+}
+
+.hosp-mini {
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: 50%;
+}
+
+.wx-status-pill {
+  margin-top: 14rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #86868b;
+}
+
+.wx-status-pill.on {
+  background: rgba(52, 199, 89, 0.12);
+  color: #248a3d;
+}
+
+.wx-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #86868b;
+}
+
+.wx-status-pill.on .wx-dot {
+  background: #34c759;
+}
+
+/* 2. iOS Inset Grouped Lists */
+.group-caption {
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #86868b;
+  padding: 0 20rpx 12rpx;
+}
+
+.ios-group {
+  background: #ffffff;
+  border-radius: 22rpx;
+  overflow: hidden;
+  margin-bottom: 30rpx;
+}
+
+.ios-cell {
+  min-height: 92rpx;
+  padding: 0 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  box-sizing: border-box;
+}
+
+.cell-sep {
+  height: 1rpx;
+  background: rgba(0, 0, 0, 0.07);
+  margin-left: 28rpx;
+}
+
+.cell-lbl {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #1d1d1f;
+  flex-shrink: 0;
+}
+
+.cell-inp {
+  flex: 1;
+  text-align: right;
+  font-size: 28rpx;
+  color: #1d1d1f;
+  height: 88rpx;
+}
+
+.inp-ph {
+  color: #aeaeb2;
+}
+
+.cell-right {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.cell-val {
+  font-size: 27rpx;
+  color: #86868b;
+}
+
+.wx-link-btn {
+  width: auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #007aff;
+  line-height: 1.4;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.wx-link-btn::after {
+  border: none;
+}
+
+.cell-picker {
+  flex: 1;
+}
+
+.picker-val {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8rpx;
+  font-size: 28rpx;
+}
+
+.val-txt {
+  color: #1d1d1f;
+}
+
+.chev {
+  font-size: 32rpx;
+  color: #c7c7cc;
+  font-weight: 600;
+  line-height: 1;
+  transform: translateY(-2rpx);
+}
+
+/* iOS Segmented Stage Cell */
+.stage-cell {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 20rpx 28rpx 24rpx;
+  gap: 16rpx;
+}
+
+.stage-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.stage-desc {
+  font-size: 23rpx;
+  color: #86868b;
+}
+
+.ios-seg {
+  display: flex;
+  background: #e9e9ee;
+  border-radius: 16rpx;
+  padding: 5rpx;
+}
+
+.seg-opt {
+  flex: 1;
+  text-align: center;
+  padding: 13rpx 0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #6e6e73;
+  border-radius: 12rpx;
+}
+
+.seg-opt.active {
+  background: #ffffff;
+  color: #0071e3;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+}
+
+/* Privacy Agreement */
+.agree-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  padding: 0 12rpx;
+  margin-bottom: 28rpx;
+}
+
+.ios-check {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  border: 2rpx solid #c7c7cc;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+
+.ios-check.checked {
+  background: #0071e3;
+  border-color: #0071e3;
+}
+
+.chk-mark {
+  color: #ffffff;
+  font-size: 22rpx;
+  font-weight: 800;
+}
+
+.agree-txt {
+  font-size: 23rpx;
+  line-height: 1.55;
+  color: #6e6e73;
+}
+
+.ios-link {
+  color: #0071e3;
+}
+
+/* Apple Blue Primary Action */
+.ios-primary-btn {
+  background: #0071e3;
+  color: #ffffff;
+  text-align: center;
+  height: 92rpx;
+  line-height: 92rpx;
+  border-radius: 22rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.btn-tap {
+  opacity: 0.82;
+}
+
+.mt-28 {
+  margin-top: 28rpx;
+}
+
+.center-cell {
+  justify-content: center;
+}
+
+.danger-txt {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #ff3b30;
+}
+
+.guest-link {
+  margin-top: 28rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: #86868b;
+}

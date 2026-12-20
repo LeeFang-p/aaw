@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AAWLab · 肌电训练管理后台</title>
+  <link rel="icon" type="image/png" href="./favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="./xyeyy-logo.png" />
+  <link rel="stylesheet" href="./vendor/element-plus.css" />
+  <link rel="stylesheet" href="./admin.css" />
+</head>
+<body>
+  <div id="app">
+    <div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#64748b;font-size:14px;">
+      正在加载 AAWLab 肌电训练管理后台...
+    </div>
+  </div>
+
+  <script type="text/x-template" id="admin-template">
+    <!-- ==================== Apple 风格管理员登录界面 ==================== -->
+    <div v-if="!authChecked" class="login-shell">
+      <div class="login-card" style="text-align:center;color:#86868b;">正在验证登录状态...</div>
+    </div>
+
+    <div v-else-if="!authUser" class="login-shell">
+      <div class="login-card">
+        <div class="login-brand">
+          <img class="login-logo" src="./xyeyy-logo.png" alt="AAWLab" />
+          <div class="login-title">AAWLab 肌电训练后台</div>
+          <div class="login-sub">请使用管理员账号登录控制台</div>
+        </div>
+
+        <el-alert
+          v-if="loginError"
+          :title="loginError"
+          type="error"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 16px;"
+        />
+
+        <el-form :model="loginForm" label-position="top" @submit.prevent="submitLogin">
+          <el-form-item label="管理员账号">
+            <el-input
+              v-model="loginForm.username"
+              size="large"
+              placeholder="请输入账号"
+              autocomplete="username"
+              @keyup.enter="submitLogin"
+            />
+          </el-form-item>
+          <el-form-item label="登录密码">
+            <el-input
+              v-model="loginForm.password"
+              type="password"
+              show-password
+              size="large"
+              placeholder="请输入密码"
+              autocomplete="current-password"
+              @keyup.enter="submitLogin"
+            />
+          </el-form-item>
+          <el-button
+            type="primary"
+            size="large"
+            class="login-submit-btn"
+            :loading="loginLoading"
+            @click="submitLogin"
+          >
+            登录管理后台
+          </el-button>
+        </el-form>
+
+        <div class="login-foot">AAW sEMG Core · 安全管理控制台</div>
+      </div>
+    </div>
+
+    <el-container v-else class="admin-shell">
+      <!-- Left Navigation Sidebar -->
+      <el-aside :width="isCollapse ? '68px' : '228px'" class="admin-aside">
+        <div class="brand-box">
+          <img class="brand-logo" src="./xyeyy-logo.png" alt="AAWLab" />
+          <div v-if="!isCollapse">
+            <div class="brand-title">AAWLab</div>
+            <div class="brand-sub">肌电训练管理后台</div>
+          </div>
+        </div>
+
+        <el-menu
+          class="aside-menu"
+          :default-active="activeMenu"
+          :default-openeds="['group-data', 'group-clinical', 'group-settings']"
+          :collapse="isCollapse"
+          :collapse-transition="false"
+          background-color="transparent"
+          text-color="#515154"
+          active-text-color="#0071e3"
+          @select="onSelectMenu"
+        >
+          <el-sub-menu index="group-data">
+            <template #title>
+              <el-icon><DataAnalysis /></el-icon>
+              <span>训练数据中心</span>
+            </template>
+            <el-menu-item index="overview">数据总览</el-menu-item>
+            <el-menu-item index="sessions">训练记录明细</el-menu-item>
+          </el-sub-menu>
+
+          <el-sub-menu index="group-clinical">
+            <template #title>
+              <el-icon><User /></el-icon>
+              <span>用户与安全监测</span>
+            </template>
+            <el-menu-item index="patients">训练用户档案</el-menu-item>
+            <el-menu-item index="alerts">
+              <div class="menu-title-row">
+                <span>安全红线告警</span>
+                <span v-if="metrics.unackAlerts > 0" class="apple-pill-badge">{{ metrics.unackAlerts }}</span>
+              </div>
+            </el-menu-item>
+          </el-sub-menu>
+
+          <el-sub-menu index="group-settings">
+            <template #title>
+              <el-icon><Setting /></el-icon>
+              <span>方案与系统管理</span>
+            </template>
+            <el-menu-item index="config">肌电安全阈值</el-menu-item>
+            <el-menu-item index="game-config">游戏与难度参数</el-menu-item>
+            <el-menu-item index="dictionaries">基础字典维护</el-menu-item>
+            <el-menu-item index="admin-users">系统账号管理</el-menu-item>
+          </el-sub-menu>
+        </el-menu>
+
+        <div class="aside-footer" v-if="!isCollapse">
+          AAW sEMG Core · 训练管理后台<br />
+          Apple HIG · Element Plus
+        </div>
+      </el-aside>
+
+      <!-- Right Workspace -->
+      <el-container direction="vertical">
+        <el-header class="admin-header">
+          <div class="header-left">
+            <span class="collapse-btn" @click="isCollapse = !isCollapse" :title="isCollapse ? '展开菜单' : '收起菜单'">
+              <el-icon><Expand v-if="isCollapse" /><Fold v-else /></el-icon>
+            </span>
+            <el-breadcrumb separator="/">
+              <el-breadcrumb-item>肌电训练管理后台</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ menuGroupTitle }}</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ menuTitle }}</el-breadcrumb-item>
+            </el-breadcrumb>
+          </div>
+
+          <div class="header-right">
+            <span class="sync-time">同步于 {{ lastSyncText }}</span>
+            <el-button size="small" plain @click="openH5Game">打开 H5 游戏端</el-button>
+            <el-switch v-model="autoRefresh" inline-prompt active-text="自动刷新" inactive-text="手动" />
+            <el-button type="primary" plain size="small" :loading="loading" @click="refreshAll">
+              <el-icon style="margin-right: 4px;"><Refresh /></el-icon>刷新数据
+            </el-button>
+            <el-dropdown trigger="click" @command="onUserCommand">
+              <span class="admin-user-pill">
+                <el-icon><UserFilled /></el-icon>
+                <span>{{ authUser.displayName || authUser.username }}</span>
+                <el-icon><ArrowDown /></el-icon>
+              </span>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item disabled>账号：{{ authUser.username }}</el-dropdown-item>
+                  <el-dropdown-item divided command="pwd">修改密码</el-dropdown-item>
+                  <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </el-header>
+
+        <el-main class="admin-main" v-loading="loading">
+          <!-- ==================== 1. 数据总览 ==================== -->
+          <template v-if="activeMenu === 'overview'">
+            <el-row :gutter="14" class="kpi-grid">
+              <el-col :xs="12" :sm="12" :md="6">
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top">
+                    <span class="kpi-label">在管用户数</span>
+                    <span class="kpi-icon" style="background:rgba(0,113,227,0.1);color:#0071e3;"><el-icon><User /></el-icon></span>
+                  </div>
+                  <div class="kpi-value">{{ metrics.patientCount }}</div>
+                  <div class="kpi-sub">已建立独立训练阈值档案</div>
+                </el-card>
+              </el-col>
+              <el-col :xs="12" :sm="12" :md="6">
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top">
+                    <span class="kpi-label">累计训练次数</span>
+                    <span class="kpi-icon" style="background:#eff6ff;color:#2563eb;"><el-icon><DataLine /></el-icon></span>
+                  </div>
+                  <div class="kpi-value">{{ metrics.totalSessions }}</div>
+                  <div class="kpi-sub">今日新增 {{ metrics.todaySessions }} 次训练</div>
+                </el-card>
+              </el-col>
+              <el-col :xs="12" :sm="12" :md="6">
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top">
+                    <span class="kpi-label">平均目标达标率</span>
+                    <span class="kpi-icon" style="background:rgba(52,199,89,0.12);color:#248a3d;"><el-icon><CircleCheck /></el-icon></span>
+                  </div>
+                  <div class="kpi-value txt-safe">{{ metrics.avgCompliance }}%</div>
+                  <div class="kpi-sub">有效募集区间时长占比</div>
+                </el-card>
+              </el-col>
+              <el-col :xs="12" :sm="12" :md="6">
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top">
+                    <span class="kpi-label">待处理红线告警</span>
+                    <span class="kpi-icon" style="background:rgba(255,59,48,0.1);color:#d70015;"><el-icon><Warning /></el-icon></span>
+                  </div>
+                  <div class="kpi-value" :class="{ 'txt-danger': metrics.unackAlerts > 0 }">{{ metrics.unackAlerts }}</div>
+                  <div class="kpi-sub">历史累计 {{ metrics.totalAlerts }} 条记录</div>
+                </el-card>
+              </el-col>
+            </el-row>
+
+            <el-row :gutter="14" style="margin-bottom: 14px;">
+              <el-col :xs="24" :lg="16">
+                <el-card shadow="never" class="page-card">
+                  <template #header>
+                    <div class="chart-card-head">
+                      <span class="toolbar-title">近 7 天训练趋势</span>
+                      <div class="apple-seg-ctrl" role="tablist">
+                        <button
+                          type="button"
+                          class="apple-seg-btn"
+                          :class="{ active: trendMetric === 'sessions' }"
+                          @click="trendMetric = 'sessions'"
+                        >训练次数</button>
+                        <button
+                          type="button"
+                          class="apple-seg-btn"
+                          :class="{ active: trendMetric === 'compliance' }"
+                          @click="trendMetric = 'compliance'"
+                        >达标率</button>
+                        <button
+                          type="button"
+                          class="apple-seg-btn"
+                          :class="{ active: trendMetric === 'alerts' }"
+                          @click="trendMetric = 'alerts'"
+                        >红线告警</button>
+                      </div>
+                    </div>
+                  </template>
+                  <div ref="trendChartRef" class="chart-box"></div>
+                </el-card>
+              </el-col>
+              <el-col :xs="24" :lg="8">
+                <el-card shadow="never" class="page-card">
+                  <template #header>
+                    <div class="chart-card-head">
+                      <span class="toolbar-title">训练游戏模式占比</span>
+                    </div>
+                  </template>
+                  <div ref="modeChartRef" class="chart-box"></div>
+                </el-card>
+              </el-col>
+            </el-row>
+
+            <el-card shadow="never" class="page-card">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="toolbar-title">最新安全红线动态</span>
+                  <el-button link type="primary" @click="activeMenu = 'alerts'">查看全部告警 ›</el-button>
+                </div>
+              </template>
+              <el-table :data="recentAlerts" stripe class="apple-table" style="width:100%;">
+                <el-table-column label="时间" min-width="180">
+                  <template #default="{ row }"><span class="num-mono">{{ formatTime(row.createdAt) }}</span></template>
+                </el-table-column>
+                <el-table-column prop="patientName" label="用户" min-width="140">
+                  <template #default="{ row }"><strong>{{ row.patientName || row.patientId }}</strong></template>
+                </el-table-column>
+                <el-table-column label="实测 RMS" min-width="140" align="right">
+                  <template #default="{ row }"><span class="txt-danger num-mono">{{ row.rmsMv }} mV</span></template>
+                </el-table-column>
+                <el-table-column label="安全红线" min-width="140" align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.thresholdMv }} mV</span></template>
+                </el-table-column>
+                <el-table-column label="状态" min-width="120" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="row.acknowledged ? 'info' : 'danger'" size="small">
+                      {{ row.acknowledged ? '已核查' : '待核查' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="120" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <el-button v-if="!row.acknowledged" link type="primary" size="small" @click="ackAlert(row.id)">标记核查</el-button>
+                    <span v-else class="txt-muted">已完成</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-card>
+          </template>
+
+          <!-- ==================== 2. 患者档案管理 ==================== -->
+          <template v-if="activeMenu === 'patients'">
+            <el-card shadow="never" class="page-card filter-card">
+              <el-form :inline="true" :model="patientQuery" class="filter-form">
+                <el-form-item label="关键词">
+                  <el-input
+                    v-model="patientQuery.keyword"
+                    placeholder="搜索编号 / 姓名 / 康复肌群"
+                    clearable
+                    style="width: 240px;"
+                    prefix-icon="Search"
+                  />
+                </el-form-item>
+                <el-form-item label="康复阶段">
+                  <el-select v-model="patientQuery.stage" style="width: 170px;">
+                    <el-option label="全部阶段" value="all" />
+                    <el-option v-for="st in stageOptions" :key="st" :label="st" :value="st" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="告警状态">
+                  <el-select v-model="patientQuery.alertFilter" style="width: 140px;">
+                    <el-option label="全部" value="all" />
+                    <el-option label="存在告警" value="has_alert" />
+                    <el-option label="零告警" value="zero_alert" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button @click="resetPatientQuery">重置</el-button>
+                </el-form-item>
+              </el-form>
+            </el-card>
+
+            <el-card shadow="never" class="page-card">
+              <div class="table-toolbar">
+                <div class="toolbar-left">
+                  <span class="toolbar-title">患者康复档案列表</span>
+                  <el-tag type="info" size="small">共 {{ filteredPatients.length }} 人</el-tag>
+                </div>
+                <div class="toolbar-right">
+                  <el-button type="primary" @click="openCreateDialog">
+                    <el-icon style="margin-right:4px;"><Plus /></el-icon>新增患者档案
+                  </el-button>
+                </div>
+              </div>
+
+              <el-table :data="pagedPatients" stripe class="apple-table" style="width: 100%;" :default-sort="{ prop: 'id', order: 'ascending' }">
+                <el-table-column prop="id" label="编号" min-width="95" sortable fixed="left">
+                  <template #default="{ row }"><strong>{{ row.id }}</strong></template>
+                </el-table-column>
+                <el-table-column prop="name" label="姓名" min-width="110" fixed="left" />
+                <el-table-column prop="ward" label="病房 / 护理单元" min-width="135" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <el-tag v-if="row.ward" size="small" type="info" effect="light">{{ row.ward }}</el-tag>
+                    <span v-else class="txt-muted">默认单元</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="muscle" label="康复部位 / 肌群" min-width="190" show-overflow-tooltip />
+                <el-table-column prop="stage" label="术后阶段" min-width="150" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <el-tag size="small" effect="plain">{{ row.stage || '未填写' }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="dangerThresholdMv" label="激活下限 / 安全红线" min-width="175" sortable>
+                  <template #default="{ row }">
+                    <span class="num-mono">{{ row.targetMinMv }} / <span class="txt-danger">{{ row.dangerThresholdMv }} mV</span></span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="sessionCount" label="训练次数" min-width="105" sortable align="center" />
+                <el-table-column prop="avgCompliance" label="平均达标率" min-width="160" sortable>
+                  <template #default="{ row }">
+                    <el-progress :percentage="row.avgCompliance || 0" :color="complianceColor(row.avgCompliance)" :stroke-width="8" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="alertCount" label="告警数" min-width="95" sortable align="center">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.alertCount > 0" type="danger" size="small">{{ row.alertCount }}</el-tag>
+                    <span v-else class="txt-muted">0</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近训练" min-width="170">
+                  <template #default="{ row }">
+                    <span class="num-mono txt-muted">{{ formatTime(row.lastSessionAt) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="160" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click="jumpToPatientSessions(row.id)">训练记录</el-button>
+                    <el-divider direction="vertical" />
+                    <el-button link type="primary" size="small" @click="jumpToPatientConfig(row.id)">参数处方</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="patientPage.current"
+                  v-model:page-size="patientPage.size"
+                  :page-sizes="[10, 20, 50, 100]"
+                  :total="filteredPatients.length"
+                  layout="total, sizes, prev, pager, next, jumper"
+                  background
+                />
+              </div>
+            </el-card>
+          </template>
+
+          <!-- ==================== 3. 训练记录明细 ==================== -->
+          <template v-if="activeMenu === 'sessions'">
+            <el-card shadow="never" class="page-card filter-card">
+              <el-form :inline="true" :model="sessionQuery" class="filter-form">
+                <el-form-item label="患者">
+                  <el-select v-model="sessionQuery.patientId" filterable style="width: 180px;">
+                    <el-option label="全部患者" value="all" />
+                    <el-option v-for="p in patients" :key="p.id" :label="`${p.id} · ${p.name}`" :value="p.id" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="训练模式">
+                  <el-select v-model="sessionQuery.gameMode" style="width: 150px;">
+                    <el-option label="全部模式" value="all" />
+                    <el-option label="踝泵 Keep 跟练" value="ankle_keep" />
+                    <el-option label="踝泵节奏律动" value="ankle_beat" />
+                    <el-option label="雷电战机" value="raiden" />
+                    <el-option label="快跑小恐龙" value="dino" />
+                    <el-option label="晴空热气球" value="cruise" />
+                    <el-option label="活力投篮王" value="inflate" />
+                    <el-option label="极速切水果" value="slice" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="达标评价">
+                  <el-select v-model="sessionQuery.complianceLevel" style="width: 150px;">
+                    <el-option label="全部" value="all" />
+                    <el-option label="优秀 (≥ 80%)" value="high" />
+                    <el-option label="良好 (60%–79%)" value="mid" />
+                    <el-option label="待提升 (< 60%)" value="low" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="数据来源">
+                  <el-select v-model="sessionQuery.source" style="width: 120px;">
+                    <el-option label="全部" value="all" />
+                    <el-option label="真实 BLE" value="ble" />
+                    <el-option label="模拟器" value="simulator" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button @click="resetSessionQuery">重置</el-button>
+                </el-form-item>
+              </el-form>
+            </el-card>
+
+            <el-card shadow="never" class="page-card">
+              <div class="table-toolbar">
+                <div class="toolbar-left">
+                  <span class="toolbar-title">训练明细列表</span>
+                  <el-tag type="info" size="small">共 {{ filteredSessions.length }} 条</el-tag>
+                  <el-tag v-if="selectedSessions.length > 0" type="primary" size="small">已勾选 {{ selectedSessions.length }} 条</el-tag>
+                  <el-button v-if="selectedSessions.length > 0" link type="info" size="small" @click="clearSessionSelection">取消勾选</el-button>
+                  <span v-else class="txt-muted" style="font-size:12px;">勾选指定记录或直接导出全部筛选结果</span>
+                </div>
+                <div class="toolbar-right">
+                  <el-button type="primary" :loading="exporting" @click="exportExcelWithCharts">
+                    <el-icon style="margin-right:4px;"><DataAnalysis /></el-icon>
+                    {{ selectedSessions.length ? `导出已选图表报表 (${selectedSessions.length})` : '导出图表报表 (.xlsx)' }}
+                  </el-button>
+                  <el-button plain @click="exportCsv">
+                    <el-icon style="margin-right:4px;"><Download /></el-icon>
+                    {{ selectedSessions.length ? `导出已选 CSV (${selectedSessions.length})` : '导出 CSV' }}
+                  </el-button>
+                </div>
+              </div>
+
+              <el-table
+                ref="sessionTableRef"
+                :data="pagedSessions"
+                row-key="id"
+                stripe
+                highlight-current-row
+                class="apple-table"
+                style="width: 100%; cursor: pointer;"
+                @selection-change="onSessionSelectionChange"
+                @row-click="openCurveDrawer"
+              >
+                <el-table-column type="selection" width="48" align="center" :reserve-selection="true" fixed="left" />
+                <el-table-column prop="createdAt" label="训练时间" min-width="175" sortable fixed="left">
+                  <template #default="{ row }"><span class="num-mono">{{ formatTime(row.createdAt) }}</span></template>
+                </el-table-column>
+                <el-table-column prop="patientName" label="患者" min-width="115" fixed="left">
+                  <template #default="{ row }"><strong>{{ row.patientName || row.patientId }}</strong></template>
+                </el-table-column>
+                <el-table-column prop="gameMode" label="训练模式" min-width="125">
+                  <template #default="{ row }">
+                    <el-tag :type="gameTagType(row.gameMode)" size="small" effect="light">{{ gameLabel(row.gameMode) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="score" label="得分" min-width="95" sortable align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.score }}</span></template>
+                </el-table-column>
+                <el-table-column prop="complianceRate" label="合格次数 / 合格率" min-width="190" sortable>
+                  <template #default="{ row }">
+                    <div v-if="row.targetReps > 0" style="font-size:12px;font-weight:700;color:#0f172a;margin-bottom:2px;">
+                      合格 {{ row.qualifiedReps || 0 }} / {{ row.targetReps }} 次（{{ row.complianceRate || 0 }}%）
+                    </div>
+                    <el-progress :percentage="row.complianceRate || 0" :color="complianceColor(row.complianceRate)" :stroke-width="8" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="durationSec" label="时长" min-width="90" sortable align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.durationSec }}s</span></template>
+                </el-table-column>
+                <el-table-column prop="maxRmsMv" label="均值 / 峰值 (mV)" min-width="160" sortable>
+                  <template #default="{ row }">
+                    <span class="num-mono">{{ row.avgRmsMv }} / <strong :class="{ 'txt-danger': row.maxRmsMv >= row.dangerThresholdMv }">{{ row.maxRmsMv }}</strong></span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="dangerThresholdMv" label="红线 (mV)" min-width="110" align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.dangerThresholdMv }}</span></template>
+                </el-table-column>
+                <el-table-column prop="alertCount" label="告警" min-width="90" sortable align="center">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.alertCount > 0" type="danger" size="small">{{ row.alertCount }}</el-tag>
+                    <span v-else class="txt-muted">0</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="source" label="来源" min-width="90" align="center">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="row.source === 'ble' ? 'success' : 'info'" effect="plain">
+                      {{ row.source === 'ble' ? 'BLE' : '模拟' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="110" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click.stop="openCurveDrawer(row)">曲线回放</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="sessionPage.current"
+                  v-model:page-size="sessionPage.size"
+                  :page-sizes="[10, 20, 50, 100]"
+                  :total="filteredSessions.length"
+                  layout="total, sizes, prev, pager, next, jumper"
+                  background
+                />
+              </div>
+            </el-card>
+          </template>
+
+          <!-- ==================== 4. 超阈值告警中心 ==================== -->
+          <template v-if="activeMenu === 'alerts'">
+            <el-card shadow="never" class="page-card filter-card">
+              <el-form :inline="true" :model="alertQuery" class="filter-form">
+                <el-form-item label="患者">
+                  <el-select v-model="alertQuery.patientId" filterable style="width: 180px;">
+                    <el-option label="全部患者" value="all" />
+                    <el-option v-for="p in patients" :key="p.id" :label="`${p.id} · ${p.name}`" :value="p.id" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="核查状态">
+                  <el-select v-model="alertQuery.status" style="width: 130px;">
+                    <el-option label="全部" value="all" />
+                    <el-option label="待核查" value="unack" />
+                    <el-option label="已核查" value="ack" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="来源">
+                  <el-select v-model="alertQuery.source" style="width: 120px;">
+                    <el-option label="全部" value="all" />
+                    <el-option label="真实 BLE" value="ble" />
+                    <el-option label="模拟器" value="simulator" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button @click="resetAlertQuery">重置</el-button>
+                </el-form-item>
+              </el-form>
+            </el-card>
+
+            <el-card shadow="never" class="page-card">
+              <div class="table-toolbar">
+                <div class="toolbar-left">
+                  <span class="toolbar-title">超阈值告警记录</span>
+                  <el-tag type="danger" size="small" v-if="metrics.unackAlerts > 0">待核查 {{ metrics.unackAlerts }} 条</el-tag>
+                  <el-tag type="info" size="small">筛选结果 {{ filteredAlerts.length }} 条</el-tag>
+                </div>
+                <div class="toolbar-right">
+                  <el-button type="primary" plain :disabled="!selectedAlertIds.length" @click="batchAckAlerts">
+                    批量核查 ({{ selectedAlertIds.length }})
+                  </el-button>
+                  <el-popconfirm title="确认清空所有告警记录吗？" @confirm="clearAllAlerts">
+                    <template #reference>
+                      <el-button type="danger" plain>清空全部</el-button>
+                    </template>
+                  </el-popconfirm>
+                </div>
+              </div>
+
+              <el-table :data="pagedAlerts" stripe class="apple-table" style="width: 100%;" @selection-change="onAlertSelectionChange">
+                <el-table-column type="selection" width="48" align="center" />
+                <el-table-column prop="createdAt" label="告警时间" min-width="180" sortable>
+                  <template #default="{ row }"><span class="num-mono">{{ formatTime(row.createdAt) }}</span></template>
+                </el-table-column>
+                <el-table-column prop="patientName" label="患者" min-width="135">
+                  <template #default="{ row }"><strong>{{ row.patientName || row.patientId }}</strong></template>
+                </el-table-column>
+                <el-table-column prop="rmsMv" label="实测 RMS (mV)" min-width="150" sortable align="right">
+                  <template #default="{ row }"><span class="txt-danger num-mono">{{ row.rmsMv }} mV</span></template>
+                </el-table-column>
+                <el-table-column prop="thresholdMv" label="安全红线 (mV)" min-width="140" align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.thresholdMv }} mV</span></template>
+                </el-table-column>
+                <el-table-column prop="sustainMs" label="持续时长" min-width="120" sortable align="right">
+                  <template #default="{ row }"><span class="num-mono">{{ row.sustainMs }} ms</span></template>
+                </el-table-column>
+                <el-table-column prop="source" label="来源" min-width="100" align="center">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="row.source === 'ble' ? 'success' : 'info'" effect="plain">
+                      {{ row.source === 'ble' ? 'BLE' : '模拟' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="状态" min-width="115" align="center">
+                  <template #default="{ row }">
+                    <el-tag :type="row.acknowledged ? 'info' : 'danger'" size="small">
+                      {{ row.acknowledged ? '已核查' : '待核查' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="120" fixed="right" align="center">
+                  <template #default="{ row }">
+                    <el-button v-if="!row.acknowledged" link type="primary" size="small" @click="ackAlert(row.id)">标记核查</el-button>
+                    <span v-else class="txt-muted">已完成</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <div class="pagination-bar">
+                <el-pagination
+                  v-model:current-page="alertPage.current"
+                  v-model:page-size="alertPage.size"
+                  :page-sizes="[10, 20, 50, 100]"
+                  :total="filteredAlerts.length"
+                  layout="total, sizes, prev, pager, next, jumper"
+                  background
+                />
+              </div>
+            </el-card>
+          </template>
+
+          <!-- ==================== 5. 系统参数设置 ==================== -->
+          <template v-if="activeMenu === 'config'">
+            <el-card shadow="never" class="page-card">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <span class="toolbar-title">统一百分比合格区间配置（单套全局标准）</span>
+                    <el-select v-model="configTarget" filterable style="width: 220px;" @change="loadTargetConfig">
+                      <el-option label="全局统一参数（推荐）" value="default" />
+                      <el-option v-for="p in patients" :key="p.id" :label="`${p.id} · ${p.name}`" :value="p.id" />
+                    </el-select>
+                  </div>
+                  <span class="txt-muted" style="font-size:12px;">上次更新：{{ configUpdatedAt }}</span>
+                </div>
+              </template>
+
+              <el-alert
+                type="info"
+                :closable="false"
+                show-icon
+                style="margin-bottom: 16px;"
+                title="训练前由用户先做 5 次踩油门自动形成个人基准（100%），正式训练的每次动作只要落在下方百分比区间内即判定合格。"
+              />
+
+              <!-- 百分比合格区间直观刻度条 -->
+              <div class="zone-bar-wrap">
+                <div class="zone-bar">
+                  <div class="zone-seg" :style="{ width: Math.round((configForm.lowerBoundPct || 70) / 2) + '%', background: '#94a3b8' }"></div>
+                  <div class="zone-seg" :style="{ width: Math.round(((configForm.upperBoundPct || 130) - (configForm.lowerBoundPct || 70)) / 2) + '%', background: '#16a34a' }"></div>
+                  <div class="zone-seg" :style="{ width: Math.max(5, 100 - Math.round((configForm.upperBoundPct || 130) / 2)) + '%', background: '#dc2626' }"></div>
+                </div>
+                <div class="zone-legend">
+                  <span><i class="zone-dot" style="background:#94a3b8;"></i>发力偏低 &lt; {{ configForm.lowerBoundPct || 70 }}%</span>
+                  <span><i class="zone-dot" style="background:#16a34a;"></i>合格区间 {{ configForm.lowerBoundPct || 70 }}% ～ {{ configForm.upperBoundPct || 130 }}%（个人 5 次基准为 100%）</span>
+                  <span><i class="zone-dot" style="background:#dc2626;"></i>超出上限 &gt; {{ configForm.upperBoundPct || 130 }}%</span>
+                </div>
+              </div>
+
+              <el-form :model="configForm" label-width="150px" style="max-width: 960px;">
+                <el-row :gutter="24">
+                  <el-col :xs="24" :md="12">
+                    <el-form-item label="合格下限 (%)">
+                      <el-slider v-model="configForm.lowerBoundPct" :min="40" :max="95" :step="5" show-input />
+                    </el-form-item>
+                    <el-form-item label="合格上限 (%)">
+                      <el-slider v-model="configForm.upperBoundPct" :min="105" :max="200" :step="5" show-input />
+                    </el-form-item>
+                    <el-form-item label="开场校准次数">
+                      <el-input-number v-model="configForm.calibrationReps" :min="3" :max="10" style="width:100%;" />
+                    </el-form-item>
+                    <el-form-item label="每组目标次数">
+                      <el-input-number v-model="configForm.targetReps" :min="5" :max="50" :step="5" style="width:100%;" />
+                    </el-form-item>
+                    <el-form-item label="单次保持时长 (秒)">
+                      <el-input-number v-model="configForm.holdSec" :min="3" :max="5" style="width:100%;" />
+                    </el-form-item>
+                  </el-col>
+
+                  <el-col :xs="24" :md="12">
+                    <el-form-item label="兜底安全红线 (mV)">
+                      <el-input-number v-model="configForm.dangerThresholdMv" :min="120" :max="600" :step="10" style="width:100%;" />
+                    </el-form-item>
+                    <el-form-item label="方案备注">
+                      <el-input v-model="configForm.label" placeholder="如：标准踩油门 20 次统一方案" />
+                    </el-form-item>
+                    <el-form-item label="安全与体验开关">
+                      <el-space wrap :size="16">
+                        <el-switch v-model="configForm.redlineEnabled" active-text="安全红线守护" />
+                        <el-switch v-model="configForm.alertAudio" active-text="语音口令播报" />
+                        <el-switch v-model="configForm.alertVibrate" active-text="越线震动提醒" />
+                        <el-switch v-model="configForm.notch50Hz" active-text="50Hz 工频滤波" />
+                        <el-switch v-model="configForm.blockWhileCharging" active-text="充电时禁用训练" />
+                      </el-space>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+
+                <el-form-item style="margin-top: 12px;">
+                  <el-button type="primary" :loading="configSaving" @click="saveConfig">保存并下发统一配置</el-button>
+                  <el-button @click="loadTargetConfig">还原当前配置</el-button>
+                </el-form-item>
+              </el-form>
+            </el-card>
+          </template>
+
+          <!-- ==================== 6. 游戏与难度参数设置（左右分栏：左侧选游戏，右侧调专属参数） ==================== -->
+          <template v-if="activeMenu === 'game-config'">
+            <el-card shadow="never" class="page-card">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <span class="toolbar-title">分游戏玩法与难度配置</span>
+                    <el-select v-model="configTarget" filterable style="width: 220px;" @change="loadTargetConfig">
+                      <el-option label="全局默认安全参数" value="default" />
+                      <el-option v-for="p in patients" :key="p.id" :label="`${p.id} · ${p.name}`" :value="p.id" />
+                    </el-select>
+                  </div>
+                  <span class="txt-muted" style="font-size:12px;">上次更新：{{ configUpdatedAt }}</span>
+                </div>
+              </template>
+
+              <div class="game-cfg-split">
+                <!-- 左侧：游戏搜索 + 可滚动列表（适配几十款游戏） -->
+                <div class="game-cfg-nav">
+                  <el-input
+                    v-model="gameSearch"
+                    placeholder="搜索游戏名称..."
+                    clearable
+                    size="small"
+                    style="margin-bottom: 6px;"
+                  />
+                  <div class="game-cfg-list">
+                    <div
+                      v-for="g in filteredGameCatalog"
+                      :key="g.id"
+                      class="game-cfg-item"
+                      :class="{ active: activeGameTab === g.id }"
+                      @click="activeGameTab = g.id"
+                    >
+                      <div class="game-cfg-item-top">
+                        <span class="game-cfg-item-name">{{ g.name }}</span>
+                        <span class="game-cfg-dot" :class="configForm.perGame[g.id].enabled ? 'on' : 'off'">
+                          {{ configForm.perGame[g.id].enabled ? '开放' : '关闭' }}
+                        </span>
+                      </div>
+                      <div class="game-cfg-item-desc">{{ g.desc }}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 右侧：当前选中游戏专属参数 -->
+                <div class="game-cfg-pane">
+                  <!-- 1. 雷电战机 -->
+                  <template v-if="activeGameTab === 'raiden'">
+                    <div class="game-cfg-pane-head">
+                      <div>
+                        <div class="game-cfg-pane-title">雷电战机</div>
+                        <div class="game-cfg-pane-sub">协调空战 · 发力控制战机走位与弹幕射击</div>
+                      </div>
+                      <el-switch v-model="configForm.perGame.raiden.enabled" active-text="开放给患者" inactive-text="已隐藏" />
+                    </div>
+                    <el-form :model="configForm.perGame.raiden" label-width="140px">
+                      <el-row :gutter="24">
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="初始生命值 (心)">
+                            <el-input-number v-model="configForm.perGame.raiden.initialLives" :min="1" :max="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="基础敌机速度">
+                            <el-input-number v-model="configForm.perGame.raiden.baseSpeedScale" :min="0.6" :max="1.8" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="母舰 Boss 间隔 (秒)">
+                            <el-input-number v-model="configForm.perGame.raiden.bossIntervalSec" :min="8" :max="60" :step="2" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="精英敌机占比 (%)">
+                            <el-input-number v-model="configForm.perGame.raiden.eliteRate" :min="10" :max="70" :step="5" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="随时间递增难度">
+                            <el-switch v-model="configForm.perGame.raiden.rampEnabled" active-text="逐步加速" />
+                          </el-form-item>
+                          <el-form-item label="最高难度倍率">
+                            <el-input-number v-model="configForm.perGame.raiden.maxScale" :min="1.0" :max="2.5" :step="0.1" :precision="1" :disabled="!configForm.perGame.raiden.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="达峰值时长 (秒)">
+                            <el-input-number v-model="configForm.perGame.raiden.rampSec" :min="15" :max="300" :step="15" :disabled="!configForm.perGame.raiden.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                    </el-form>
+                  </template>
+
+                  <!-- 2. 快跑小恐龙 -->
+                  <template v-if="activeGameTab === 'dino'">
+                    <div class="game-cfg-pane-head">
+                      <div>
+                        <div class="game-cfg-pane-title">快跑小恐龙</div>
+                        <div class="game-cfg-pane-sub">快肌爆发 · 双阈值起跳越仙人掌、放松躲高空翼龙</div>
+                      </div>
+                      <el-switch v-model="configForm.perGame.dino.enabled" active-text="开放给患者" inactive-text="已隐藏" />
+                    </div>
+                    <el-form :model="configForm.perGame.dino" label-width="140px">
+                      <el-row :gutter="24">
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="初始生命值 (心)">
+                            <el-input-number v-model="configForm.perGame.dino.initialLives" :min="1" :max="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="基础跑酷速度">
+                            <el-input-number v-model="configForm.perGame.dino.baseSpeedScale" :min="0.6" :max="1.8" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="高空翼龙占比 (%)">
+                            <el-input-number v-model="configForm.perGame.dino.birdRate" :min="0" :max="60" :step="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="撞障扣心保护">
+                            <el-switch v-model="configForm.perGame.dino.hazardDamage" active-text="碰撞扣心" inactive-text="仅震动提醒" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="随时间递增难度">
+                            <el-switch v-model="configForm.perGame.dino.rampEnabled" active-text="逐步加速" />
+                          </el-form-item>
+                          <el-form-item label="最高难度倍率">
+                            <el-input-number v-model="configForm.perGame.dino.maxScale" :min="1.0" :max="2.5" :step="0.1" :precision="1" :disabled="!configForm.perGame.dino.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="达峰值时长 (秒)">
+                            <el-input-number v-model="configForm.perGame.dino.rampSec" :min="15" :max="300" :step="15" :disabled="!configForm.perGame.dino.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                    </el-form>
+                  </template>
+
+                  <!-- 3. 晴空热气球 -->
+                  <template v-if="activeGameTab === 'cruise'">
+                    <div class="game-cfg-pane-head">
+                      <div>
+                        <div class="game-cfg-pane-title">晴空热气球</div>
+                        <div class="game-cfg-pane-sub">慢肌耐力 · 沿呼吸风道平稳巡航、穿金环躲飞鸟</div>
+                      </div>
+                      <el-switch v-model="configForm.perGame.cruise.enabled" active-text="开放给患者" inactive-text="已隐藏" />
+                    </div>
+                    <el-form :model="configForm.perGame.cruise" label-width="140px">
+                      <el-row :gutter="24">
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="初始生命值 (心)">
+                            <el-input-number v-model="configForm.perGame.cruise.initialLives" :min="1" :max="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="基础巡航速度">
+                            <el-input-number v-model="configForm.perGame.cruise.baseSpeedScale" :min="0.6" :max="1.8" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="干扰飞鸟占比 (%)">
+                            <el-input-number v-model="configForm.perGame.cruise.birdRate" :min="0" :max="60" :step="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="加速金环占比 (%)">
+                            <el-input-number v-model="configForm.perGame.cruise.boostRingRate" :min="10" :max="60" :step="5" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="随时间递增难度">
+                            <el-switch v-model="configForm.perGame.cruise.rampEnabled" active-text="逐步加速" />
+                          </el-form-item>
+                          <el-form-item label="最高难度倍率">
+                            <el-input-number v-model="configForm.perGame.cruise.maxScale" :min="1.0" :max="2.5" :step="0.1" :precision="1" :disabled="!configForm.perGame.cruise.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="达峰值时长 (秒)">
+                            <el-input-number v-model="configForm.perGame.cruise.rampSec" :min="15" :max="300" :step="15" :disabled="!configForm.perGame.cruise.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                    </el-form>
+                  </template>
+
+                  <!-- 4. 活力投篮王 -->
+                  <template v-if="activeGameTab === 'inflate'">
+                    <div class="game-cfg-pane-head">
+                      <div>
+                        <div class="game-cfg-pane-title">活力投篮王</div>
+                        <div class="game-cfg-pane-sub">街球投篮 · 多点三分赛、黄金打板靶、弹簧空接与啦啦队应援</div>
+                      </div>
+                      <el-switch v-model="configForm.perGame.inflate.enabled" active-text="已开放" inactive-text="已隐藏" />
+                    </div>
+                    <el-form :model="configForm.perGame.inflate" label-width="140px">
+                      <el-row :gutter="24">
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="初始生命值 (心)">
+                            <el-input-number v-model="configForm.perGame.inflate.initialLives" :min="1" :max="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="球场节奏倍率">
+                            <el-input-number v-model="configForm.perGame.inflate.baseSpeedScale" :min="0.6" :max="1.8" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="甜点锁定宽容 (秒)">
+                            <el-input-number v-model="configForm.perGame.inflate.lockSec" :min="0.4" :max="2.0" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="花球与空星概率 (%)">
+                            <el-input-number v-model="configForm.perGame.inflate.chestRate" :min="10" :max="60" :step="5" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="随时间递增难度">
+                            <el-switch v-model="configForm.perGame.inflate.rampEnabled" active-text="篮筐与风速逐步提升" />
+                          </el-form-item>
+                          <el-form-item label="最高难度倍率">
+                            <el-input-number v-model="configForm.perGame.inflate.maxScale" :min="1.0" :max="2.5" :step="0.1" :precision="1" :disabled="!configForm.perGame.inflate.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="达峰值时长 (秒)">
+                            <el-input-number v-model="configForm.perGame.inflate.rampSec" :min="15" :max="300" :step="15" :disabled="!configForm.perGame.inflate.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                    </el-form>
+                  </template>
+
+                  <!-- 5. 极速切水果 -->
+                  <template v-if="activeGameTab === 'slice'">
+                    <div class="game-cfg-pane-head">
+                      <div>
+                        <div class="game-cfg-pane-title">极速切水果</div>
+                        <div class="game-cfg-pane-sub">抛物线飞果 · 霸王巨果5连斩、四大道场切换与四阶连击刀光</div>
+                      </div>
+                      <el-switch v-model="configForm.perGame.slice.enabled" active-text="已开放" inactive-text="已隐藏" />
+                    </div>
+                    <el-form :model="configForm.perGame.slice" label-width="140px">
+                      <el-row :gutter="24">
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="初始生命值 (心)">
+                            <el-input-number v-model="configForm.perGame.slice.initialLives" :min="1" :max="5" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="基础抛果节奏">
+                            <el-input-number v-model="configForm.perGame.slice.baseSpeedScale" :min="0.6" :max="1.8" :step="0.1" :precision="1" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="炸弹出现概率 (%)">
+                            <el-input-number v-model="configForm.perGame.slice.bombRate" :min="0" :max="40" :step="2" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="切雷扣心保护">
+                            <el-switch v-model="configForm.perGame.slice.bombEnabled" active-text="切中炸弹扣心" inactive-text="仅震动提醒" />
+                          </el-form-item>
+                        </el-col>
+                        <el-col :xs="24" :md="12">
+                          <el-form-item label="随时间递增难度">
+                            <el-switch v-model="configForm.perGame.slice.rampEnabled" active-text="抛果逐步加密" />
+                          </el-form-item>
+                          <el-form-item label="最高难度倍率">
+                            <el-input-number v-model="configForm.perGame.slice.maxScale" :min="1.0" :max="2.5" :step="0.1" :precision="1" :disabled="!configForm.perGame.slice.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                          <el-form-item label="达峰值时长 (秒)">
+                            <el-input-number v-model="configForm.perGame.slice.rampSec" :min="15" :max="300" :step="15" :disabled="!configForm.perGame.slice.rampEnabled" style="width:100%;" />
+                          </el-form-item>
+                        </el-col>
+                      </el-row>
+                    </el-form>
+                  </template>
+
+                  <div class="game-cfg-pane-foot">
+                    <el-button type="primary" :loading="configSaving" @click="saveConfig">保存并下发全部游戏配置</el-button>
+                    <el-button @click="loadTargetConfig">还原当前配置</el-button>
+                  </div>
+                </div>
+              </div>
+            </el-card>
+          </template>
+
+          <!-- ==================== 6. 建档字典维护 ==================== -->
+          <template v-if="activeMenu === 'dictionaries'">
+            <el-card shadow="never" class="page-card">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                  <div>
+                    <span class="toolbar-title">患者建档字典维护</span>
+                    <span style="margin-left:10px;font-size:12.5px;color:#86868b;">保存后小程序「患者康复档案」页与首次建档弹窗将实时同步</span>
+                  </div>
+                  <div style="display:flex;gap:8px;">
+                    <el-button size="small" @click="loadDictionaries">还原已保存</el-button>
+                    <el-button type="primary" size="small" :loading="dictSaving" @click="saveDictionaries">保存字典配置</el-button>
+                  </div>
+                </div>
+              </template>
+
+              <div style="margin-bottom: 8px;">
+                <div style="font-size:14px;font-weight:600;color:#1d1d1f;margin-bottom:10px;">康复部位选项（{{ dictForm.muscles.length }} 项）</div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                  <el-tag
+                    v-for="(m, idx) in dictForm.muscles"
+                    :key="m + idx"
+                    closable
+                    size="large"
+                    effect="plain"
+                    @close="removeMuscle(idx)"
+                  >{{ m }}</el-tag>
+                </div>
+                <div style="display:flex;gap:8px;max-width:480px;">
+                  <el-input v-model="newMuscleInput" placeholder="输入新康复部位，如：股四头肌 (膝关节术后)" clearable @keyup.enter="addMuscle" />
+                  <el-button type="primary" plain @click="addMuscle">添加部位</el-button>
+                </div>
+              </div>
+            </el-card>
+
+            <el-card shadow="never" class="page-card" style="margin-top: 14px;">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                  <span class="toolbar-title">术后阶段选项（{{ dictForm.stages.length }} 项）</span>
+                  <el-button size="small" type="primary" plain @click="addStage">+ 新增阶段</el-button>
+                </div>
+              </template>
+
+              <el-table :data="dictForm.stages" class="apple-table" style="width:100%;">
+                <el-table-column label="按钮简称" min-width="120">
+                  <template #default="{ row }"><el-input v-model="row.short" size="small" placeholder="如：术后早期" /></template>
+                </el-table-column>
+                <el-table-column label="阶段完整名称" min-width="165">
+                  <template #default="{ row }"><el-input v-model="row.stage" size="small" placeholder="如：术后早期 1–3 周" /></template>
+                </el-table-column>
+                <el-table-column label="副标题说明" min-width="175">
+                  <template #default="{ row }"><el-input v-model="row.desc" size="small" placeholder="如：1–3 周 · 低负荷唤醒" /></template>
+                </el-table-column>
+                <el-table-column label="关联默认处方" min-width="170">
+                  <template #default="{ row }">
+                    <el-select v-model="row.presetId" size="small" style="width:100%;">
+                      <el-option v-for="p in presets" :key="p.id" :label="p.name" :value="p.id" />
+                    </el-select>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="84" align="center">
+                  <template #default="{ $index }">
+                    <el-button link type="danger" size="small" @click="removeStage($index)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-card>
+          </template>
+          <!-- ==================== 8. 系统账号管理 ==================== -->
+          <template v-if="activeMenu === 'admin-users'">
+            <el-card shadow="never" class="page-card">
+              <template #header>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                  <div>
+                    <span class="toolbar-title">后台管理员账号管理</span>
+                    <span class="txt-muted" style="font-size:12px;margin-left:10px;">共 {{ adminUsers.length }} 个账号</span>
+                  </div>
+                  <el-button type="primary" size="small" @click="openAdminUserDialog(null)">
+                    <el-icon style="margin-right:4px;"><Plus /></el-icon>新增管理员
+                  </el-button>
+                </div>
+              </template>
+
+              <el-table :data="adminUsers" stripe style="width:100%;">
+                <el-table-column prop="username" label="登录账号" min-width="140">
+                  <template #default="{ row }">
+                    <span style="font-weight:600;">{{ row.username }}</span>
+                    <el-tag v-if="row.isDefault" size="small" type="warning" style="margin-left:6px;">默认超管</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="displayName" label="显示名称" min-width="130" />
+                <el-table-column prop="role" label="角色权限" width="130">
+                  <template #default="{ row }">
+                    <el-tag :type="row.role === 'admin' ? 'primary' : 'info'" size="small">
+                      {{ row.role === 'admin' ? '超级管理员' : '运维专员' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="账号状态" width="120">
+                  <template #default="{ row }">
+                    <el-switch
+                      :model-value="row.enabled"
+                      :disabled="row.isDefault"
+                      @change="(val) => toggleAdminUserEnabled(row, val)"
+                    />
+                  </template>
+                </el-table-column>
+                <el-table-column label="最近登录" min-width="165">
+                  <template #default="{ row }">
+                    <span class="num-mono">{{ row.lastLoginAt ? formatTime(row.lastLoginAt) : '从未登录' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="180" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click="openAdminUserDialog(row)">编辑/改密</el-button>
+                    <el-popconfirm
+                      v-if="!row.isDefault && authUser && row.id !== authUser.id"
+                      title="确认删除该管理员账号吗？"
+                      confirm-button-text="删除"
+                      cancel-button-text="取消"
+                      @confirm="deleteAdminUser(row)"
+                    >
+                      <template #reference>
+                        <el-button link type="danger" size="small">删除</el-button>
+                      </template>
+                    </el-popconfirm>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-card>
+          </template>
+        </el-main>
+      </el-container>
+    </el-container>
+
+    <!-- 新增/编辑管理员弹窗 -->
+    <el-dialog
+      v-model="adminUserDialogVisible"
+      :title="adminUserForm.id ? '编辑管理员账号' : '新增管理员账号'"
+      width="440px"
+    >
+      <el-form :model="adminUserForm" label-width="92px">
+        <el-form-item label="登录账号" required>
+          <el-input v-model="adminUserForm.username" :disabled="!!adminUserForm.id" placeholder="3-32位字母/数字/下划线" />
+        </el-form-item>
+        <el-form-item label="显示名称">
+          <el-input v-model="adminUserForm.displayName" placeholder="例如：运营管理员" />
+        </el-form-item>
+        <el-form-item label="角色权限">
+          <el-select v-model="adminUserForm.role" :disabled="adminUserForm.isDefault" style="width:100%;">
+            <el-option label="超级管理员" value="admin" />
+            <el-option label="运维专员" value="operator" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="adminUserForm.id ? '重置密码' : '登录密码'" :required="!adminUserForm.id">
+          <el-input
+            v-model="adminUserForm.password"
+            type="password"
+            show-password
+            :placeholder="adminUserForm.id ? '留空表示不修改密码' : '至少 6 位密码'"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="adminUserDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="adminUserSaving" @click="submitAdminUser">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 修改当前登录账号密码弹窗 -->
+    <el-dialog v-model="pwdDialogVisible" title="修改登录密码" width="420px">
+      <el-form :model="pwdForm" label-width="92px">
+        <el-form-item label="当前密码" required>
+          <el-input v-model="pwdForm.oldPassword" type="password" show-password placeholder="请输入当前密码" />
+        </el-form-item>
+        <el-form-item label="新密码" required>
+          <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 6 位新密码" />
+        </el-form-item>
+        <el-form-item label="确认新密码" required>
+          <el-input v-model="pwdForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pwdDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="pwdSaving" @click="submitChangePassword">确认修改</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Create User Dialog -->
+    <el-dialog v-model="createDialogVisible" title="新增训练用户档案" width="460px" destroy-on-close>
+      <el-form :model="createForm" label-width="96px">
+        <el-form-item label="用户编号">
+          <el-input v-model="createForm.id" placeholder="留空自动分配（如 P003）" />
+        </el-form-item>
+        <el-form-item label="用户姓名" required>
+          <el-input v-model="createForm.name" placeholder="请输入用户姓名" />
+        </el-form-item>
+        <el-form-item label="训练肌群">
+          <el-input v-model="createForm.muscle" placeholder="如：前臂肌群 / 股四头肌" />
+        </el-form-item>
+        <el-form-item label="初始方案">
+          <el-select v-model="createForm.presetId" style="width:100%;">
+            <el-option v-for="p in presets" :key="p.id" :label="p.name" :value="p.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="createSubmitting" @click="submitCreatePatient">确认新建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- Export Progress Dialog -->
+    <el-dialog
+      v-model="exportProgressVisible"
+      title="正在生成肌电康复报告"
+      width="420px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+      :show-close="false"
+      align-center
+    >
+      <div style="padding: 8px 4px 4px;">
+        <div style="font-size:13px;color:#515154;margin-bottom:12px;">{{ exportProgressText }}</div>
+        <el-progress :percentage="exportProgressPercent" :stroke-width="10" :status="exportProgressPercent === 100 ? 'success' : ''" />
+      </div>
+    </el-dialog>
+
+    <!-- sEMG Curve Playback Drawer (Apple Health / macOS Sheet Style) -->
+    <el-drawer
+      v-model="curveDrawerVisible"
+      size="540px"
+      class="apple-curve-drawer"
+      :with-header="false"
+      destroy-on-close
+    >
+      <template v-if="selectedSession">
+        <div class="acd-wrap">
+          <!-- Top Sheet Header -->
+          <div class="acd-header">
+            <div>
+              <div class="acd-title-row">
+                <span class="acd-title">{{ selectedSession.patientName || selectedSession.patientId }}</span>
+                <span class="acd-mode-pill">{{ gameLabel(selectedSession.gameMode) }}</span>
+              </div>
+              <div class="acd-sub num-mono">{{ formatTime(selectedSession.createdAt) }} · 肌电包络曲线回放</div>
+            </div>
+            <button class="acd-close" @click="curveDrawerVisible = false" aria-label="关闭">✕</button>
+          </div>
+
+          <!-- 4 Apple Health Metric Cards -->
+          <div class="acd-kpi-grid">
+            <div class="acd-kpi">
+              <div class="acd-kpi-k">目标达标率</div>
+              <div class="acd-kpi-v safe num-mono">{{ selectedSession.complianceRate ?? 0 }}<span class="acd-unit">%</span></div>
+              <div class="acd-kpi-s">本局得分 {{ selectedSession.score }} 分</div>
+            </div>
+            <div class="acd-kpi">
+              <div class="acd-kpi-k">肌电峰值</div>
+              <div class="acd-kpi-v num-mono" :class="{ danger: selectedSession.maxRmsMv >= selectedSession.dangerThresholdMv }">
+                {{ selectedSession.maxRmsMv }}<span class="acd-unit">mV</span>
+              </div>
+              <div class="acd-kpi-s num-mono">均值 {{ selectedSession.avgRmsMv }} mV</div>
+            </div>
+            <div class="acd-kpi">
+              <div class="acd-kpi-k">训练时长</div>
+              <div class="acd-kpi-v num-mono">{{ selectedSession.durationSec }}<span class="acd-unit">秒</span></div>
+              <div class="acd-kpi-s">{{ selectedSession.source === 'ble' ? 'BLE 实时采集' : '模拟信号' }}</div>
+            </div>
+            <div class="acd-kpi">
+              <div class="acd-kpi-k">安全红线</div>
+              <div class="acd-kpi-v num-mono">{{ selectedSession.dangerThresholdMv }}<span class="acd-unit">mV</span></div>
+              <div class="acd-kpi-s" :class="{ 'txt-danger': selectedSession.alertCount > 0 }">
+                {{ selectedSession.alertCount > 0 ? (selectedSession.alertCount + ' 次超阈值告警') : '全程零超标' }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Apple Health Envelope Chart Card -->
+          <div class="acd-chart-card">
+            <div class="acd-chart-head">
+              <span class="acd-chart-title">肌电包络趋势 (RMS)</span>
+              <div class="acd-legend">
+                <span class="acd-leg-item"><i class="acd-dot green"></i>安全区 {{ selectedSession.targetMinMv || 70 }}–{{ selectedSession.dangerThresholdMv }} mV</span>
+                <span class="acd-leg-item"><i class="acd-dot red"></i>红线 {{ selectedSession.dangerThresholdMv }} mV</span>
+              </div>
+            </div>
+            <div ref="curveChartRef" class="acd-chart-canvas"></div>
+          </div>
+        </div>
+      </template>
+    </el-drawer>
+  </script>
+
+  <script src="./vendor/vue.global.prod.js"></script>
+  <script src="./vendor/element-plus.full.min.js"></script>
+  <script src="./vendor/element-plus-zh-cn.min.js"></script>
+  <script src="./vendor/element-plus-icons.min.js"></script>
+  <script src="./vendor/echarts.min.js"></script>
+  <script src="./vendor/exceljs.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

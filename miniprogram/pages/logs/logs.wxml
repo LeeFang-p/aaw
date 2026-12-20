@@ -1,0 +1,132 @@
+<view class="logs-page">
+  <!-- 顶部概览卡（直接读取后端达标率汇总表，不实时遍历计算） -->
+  <view class="summary-card">
+    <view class="summary-head">
+      <text class="summary-title">训练数据概览</text>
+      <text class="refresh-link" bindtap="loadData">刷新</text>
+    </view>
+    <view class="kpi-row">
+      <view class="kpi-item">
+        <text class="kpi-val">{{ summary.count }}</text>
+        <text class="kpi-lbl">训练次数</text>
+      </view>
+      <view class="kpi-div"></view>
+      <view class="kpi-item">
+        <text class="kpi-val safe">{{ summary.avgCompliance }}%</text>
+        <text class="kpi-lbl">汇总达标率</text>
+      </view>
+      <view class="kpi-div"></view>
+      <view class="kpi-item">
+        <text class="kpi-val">{{ summary.totalMinutes }}m</text>
+        <text class="kpi-lbl">累计时长</text>
+      </view>
+      <view class="kpi-div"></view>
+      <view class="kpi-item">
+        <text class="kpi-val {{ summary.totalAlerts > 0 ? 'danger' : '' }}">{{ summary.totalAlerts }}</text>
+        <text class="kpi-lbl">红线提醒</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 三段式切换：达标汇总表 / 训练明细 / 安全红线 -->
+  <view class="seg-wrap">
+    <view class="seg-item {{ activeTab === 'summary' ? 'active' : '' }}" data-tab="summary" bindtap="onSwitchTab">达标汇总</view>
+    <view class="seg-item {{ activeTab === 'sessions' ? 'active' : '' }}" data-tab="sessions" bindtap="onSwitchTab">训练明细 ({{ sesAllTotal }})</view>
+    <view class="seg-item {{ activeTab === 'alerts' ? 'active' : '' }}" data-tab="alerts" bindtap="onSwitchTab">安全红线 ({{ alertTotal }})</view>
+  </view>
+
+  <!-- Tab 1: 达标率汇总表（直接来自后端汇总表） -->
+  <block wx:if="{{ activeTab === 'summary' }}">
+    <view class="table-card">
+      <view class="table-head">
+        <view class="th col-game">游戏项目</view>
+        <view class="th col-num">次数</view>
+        <view class="th col-rate">平均达标率</view>
+        <view class="th col-dur">累计时长</view>
+      </view>
+
+      <view wx:if="{{ pagedSummaryRows.length === 0 }}" class="table-empty">暂无达标率汇总数据</view>
+
+      <view class="table-row" wx:for="{{ pagedSummaryRows }}" wx:key="gameMode">
+        <view class="td col-game">
+          <view class="mode-dot" style="background: {{ item.modeColor }};"></view>
+          <text class="td-name">{{ item.gameName }}</text>
+        </view>
+        <view class="td col-num">{{ item.sessions }}次</view>
+        <view class="td col-rate {{ item.rateClass }}">{{ item.avgCompliance }}%</view>
+        <view class="td col-dur">{{ item.durText }}</view>
+      </view>
+    </view>
+
+    <view class="pager-bar" wx:if="{{ sumTotalRows > 0 }}">
+      <view class="pager-btn {{ sumPage <= 1 ? 'disabled' : '' }}" data-target="summary" data-dir="-1" bindtap="onPageNav">‹ 上一页</view>
+      <text class="pager-info">{{ sumPage }} / {{ sumTotalPages }} 页 · 共 {{ sumTotalRows }} 项</text>
+      <view class="pager-btn {{ sumPage >= sumTotalPages ? 'disabled' : '' }}" data-target="summary" data-dir="1" bindtap="onPageNav">下一页 ›</view>
+    </view>
+  </block>
+
+  <!-- Tab 2: 训练明细（下拉选择器适配几十款游戏 + 严格三列对齐，无单条达标率） -->
+  <block wx:if="{{ activeTab === 'sessions' }}">
+    <view class="filter-bar">
+      <text class="filter-lbl">按游戏筛选</text>
+      <picker mode="selector" range="{{ pickerLabels }}" value="{{ pickerIndex }}" bindchange="onPickerChange">
+        <view class="picker-pill">
+          <text class="picker-txt">{{ pickerLabels[pickerIndex] }}</text>
+          <text class="picker-arrow">▾</text>
+        </view>
+      </picker>
+    </view>
+
+    <view wx:if="{{ pagedSessions.length === 0 }}" class="empty-card">
+      <text class="empty-txt">暂无符合条件的训练记录</text>
+    </view>
+
+    <view class="rec-card" wx:for="{{ pagedSessions }}" wx:key="id">
+      <view class="rec-head">
+        <view class="rec-title-wrap">
+          <view class="mode-dot" style="background: {{ item.modeColor }};"></view>
+          <text class="rec-name">{{ item.gameName }}</text>
+          <text class="rec-time">{{ item.timeText }}</text>
+        </view>
+        <view class="score-badge {{ item.score > 0 ? '' : 'zero' }}">{{ item.score }} 分</view>
+      </view>
+
+      <view class="meta-grid">
+        <view class="meta-cell">时长 {{ item.durationSec }}s</view>
+        <view class="meta-cell {{ item.overRed ? 'meta-warn' : '' }}">峰值 {{ item.maxRmsMv }} mV</view>
+        <view class="meta-cell {{ item.alertCount > 0 ? 'meta-danger' : 'meta-safe' }}">{{ item.alertText }}</view>
+      </view>
+    </view>
+
+    <view class="pager-bar" wx:if="{{ sesFilteredTotal > 0 }}">
+      <view class="pager-btn {{ sesPage <= 1 ? 'disabled' : '' }}" data-target="sessions" data-dir="-1" bindtap="onPageNav">‹ 上一页</view>
+      <text class="pager-info">{{ sesPage }} / {{ sesTotalPages }} 页 · 共 {{ sesFilteredTotal }} 条</text>
+      <view class="pager-btn {{ sesPage >= sesTotalPages ? 'disabled' : '' }}" data-target="sessions" data-dir="1" bindtap="onPageNav">下一页 ›</view>
+    </view>
+  </block>
+
+  <!-- Tab 3: 安全红线 -->
+  <block wx:if="{{ activeTab === 'alerts' }}">
+    <view wx:if="{{ pagedAlerts.length === 0 }}" class="empty-card">
+      <text class="empty-txt">表现很棒！暂无超安全阈值告警记录</text>
+    </view>
+
+    <view class="alert-card" wx:for="{{ pagedAlerts }}" wx:key="id">
+      <view class="rec-head">
+        <text class="alert-val">实测 {{ item.rmsMv }} mV</text>
+        <text class="rec-time">{{ item.timeText }}</text>
+      </view>
+      <view class="meta-grid">
+        <view class="meta-cell">红线 {{ item.thresholdMv }} mV</view>
+        <view class="meta-cell">持续 {{ item.sustainMs }}ms</view>
+        <view class="meta-cell {{ item.acknowledged ? 'meta-safe' : 'meta-warn' }}">{{ item.statusText }}</view>
+      </view>
+    </view>
+
+    <view class="pager-bar" wx:if="{{ alertTotal > 0 }}">
+      <view class="pager-btn {{ altPage <= 1 ? 'disabled' : '' }}" data-target="alerts" data-dir="-1" bindtap="onPageNav">‹ 上一页</view>
+      <text class="pager-info">{{ altPage }} / {{ altTotalPages }} 页 · 共 {{ alertTotal }} 条</text>
+      <view class="pager-btn {{ altPage >= altTotalPages ? 'disabled' : '' }}" data-target="alerts" data-dir="1" bindtap="onPageNav">下一页 ›</view>
+    </view>
+  </block>
+</view>

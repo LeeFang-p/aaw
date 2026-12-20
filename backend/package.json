@@ -1,0 +1,12 @@
+{
+  "name": "aawlab-emg-backend",
+  "version": "1.0.0",
+  "description": "Self-hosted threshold configuration & alert logging backend for AAW sEMG Core WeChat Mini Program",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,23 @@
+<view class="guide">
+  <view class="power-warning {{charging ? 'is-charging' : ''}}">
+    <view class="power-icon" aria-hidden="true">!</view>
+    <view wx:if="{{charging}}">
+      <view class="power-title">检测到传感器正在充电</view>
+      <view>请勿佩戴。拔掉充电线后，重新检查佩戴位置。</view>
+    </view>
+    <view wx:else>
+      <view class="power-title">充电时禁止佩戴传感器</view>
+      <view>佩戴前拔掉充电线，充电前先取下传感器。</view>
+    </view>
+  </view>
+  <view class="body" wx:if="{{!charging}}">
+    <image class="illustration" mode="aspectFit" aria-hidden="true"
+      src="/assets/gifs/guide-{{phase}}.{{phase === 'done' ? 'png' : 'gif'}}" />
+    <view class="copy">
+      <view class="label">{{muscle ? '目标 · ' + muscle : 'AAW sEMG Core · 佩戴示意'}}</view>
+      <view class="title">{{steps[phase].title}}</view>
+      <view class="hint">{{steps[phase].hint}}</view>
+    </view>
+  </view>
+  <view class="note" wx:if="{{note && !charging}}">{{note}}</view>
+</view>

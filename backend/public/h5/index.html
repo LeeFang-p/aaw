@@ -1,0 +1,604 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AAWLab · 肌电训练营 H5</title>
+  <link rel="icon" type="image/png" href="../favicon.png?v=2" />
+  <link rel="stylesheet" href="./vendor/swiper-bundle.min.css" />
+  <link rel="stylesheet" href="./h5.css" />
+</head>
+<body>
+  <div class="h5-shell">
+    <!-- 1. Lobby View -->
+    <div id="lobbyView" class="lobby">
+      <!-- 首页越线顶部强警示横幅 -->
+      <div id="h5RlBreachBanner" class="h5-rl-breach" style="display:none;">
+        <span class="h5-rl-bdot"></span>
+        <span id="h5RlBreachTxt">超过安全红线 · 请立即放松</span>
+      </div>
+
+      <div class="top-bar">
+        <button id="brandProfileBtn" class="brand-wordmark" type="button">
+          <span class="bw-dot"></span>AAWLab
+        </button>
+        <div class="top-right-pills">
+          <button id="hubCheckinBar" class="top-ck-pill" type="button">
+            <i data-lucide="calendar-check-2" class="lu-sm"></i>
+            <span>打卡 <b id="hubMiniNum">0/4</b></span>
+          </button>
+          <button id="bleBtn" class="toy-pill" type="button">
+            <span class="dot"></span>
+            <span id="bleLabel">未连接</span>
+            <span id="h5TopBatWrap" class="h5-bat-wrap" style="display:none;">
+              <span class="h5-bat-sep"></span>
+              <span id="h5TopBat" class="h5-ios-bat">
+                <span class="h5-bat-body">
+                  <span id="h5TopBatFill" class="h5-bat-fill" style="width:90%;"></span>
+                  <span id="h5TopBatShine" class="h5-bat-shine" style="display:none;"></span>
+                </span>
+                <span class="h5-bat-cap"></span>
+                <span id="h5TopChgBolt" class="h5-chg-bolt" style="display:none;">⚡</span>
+              </span>
+              <span id="h5TopBatPct" class="h5-bat-pct">90%</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+        <div id="h5PlayerCard" class="mascot-card">
+        <img class="mascot-img" src="./assets/images/mascot_xyeyy.png" alt="云朵小助手" />
+        <div class="mascot-mid">
+          <div class="lv-row">
+            <span class="lv-tag">LV.3</span>
+            <button id="userProfileBtn" class="user-profile-btn" type="button">
+              <span id="userDisplayName">训练伙伴</span>
+              <span class="user-profile-arrow">›</span>
+            </button>
+          </div>
+          <!-- Apple 三段式安全红线刻度条（点击快捷设置） -->
+          <div id="h5RlMeter" class="h5-rl-meter">
+            <div id="h5RlTrack" class="h5-rl-track">
+              <div id="h5RlDangerZone" class="h5-rl-danger-zone" style="left:74%;"></div>
+              <div id="h5RlFill" class="h5-rl-fill" style="width:0%;"></div>
+              <div id="h5RlMarker" class="h5-rl-marker" style="left:74%;"></div>
+            </div>
+          </div>
+          <div id="cfgSummary" class="cfg-mini">实时 0.0 mV · 安全红线 260 mV ›</div>
+        </div>
+      </div>
+
+      <!-- 主界面充电剩余时间独立状态条 -->
+      <div id="h5ChgBar" class="h5-chg-bar" style="display:none;">
+        <div class="h5-chg-left">
+          <span class="h5-ios-bat is-chg">
+            <span class="h5-bat-body">
+              <span id="h5BarBatFill" class="h5-bat-fill" style="width:65%;"></span>
+              <span class="h5-bat-shine"></span>
+            </span>
+            <span class="h5-bat-cap"></span>
+            <span class="h5-chg-bolt">⚡</span>
+          </span>
+          <span id="h5ChgBarTitle" class="h5-chg-title">正在充电 · 65%</span>
+        </div>
+        <span id="h5ChgBarEta" class="h5-chg-eta">约 35 分钟充满</span>
+      </div>
+
+      <!-- ==================== HOME HUB: Swiper 11 EffectCards 物理扇面抽卡 ==================== -->
+      <div id="tabHubPanel" class="ank-tab-panel is-active is-hub-panel">
+        <div class="swiper hub-cards-swiper" id="hubSwiper">
+          <div class="swiper-wrapper">
+            <!-- Slide 1: 锻炼模式 (内置 60fps 开源腿部蹬踏矢量动画) -->
+            <div class="swiper-slide hub-slide is-keep" data-card="keep">
+              <img class="dc-poster-img is-dim" src="./assets/images/poster_keep.jpg" alt="" />
+              <div id="lottieKeepCard" class="dc-lottie-stage is-keep"></div>
+              <div class="dc-top-glass">
+                <i data-lucide="activity" class="lu-xs"></i>
+                <span>KEEP 跟练</span>
+              </div>
+              <div class="dc-bottom-grad is-keep">
+                <div class="dc-eyebrow">WORKOUT MODE</div>
+                <div class="dc-sharp-title">锻炼模式</div>
+                <div class="dc-sharp-caption">真人动作动画带练 · 自动记录合格率</div>
+                <button type="button" class="dc-apple-btn" data-enter="keep">
+                  <span>开始锻炼</span>
+                  <i data-lucide="arrow-up-right" class="lu-btn"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Slide 2: 娱乐模式 (内置开源 67 层动态音浪律动动画) -->
+            <div class="swiper-slide hub-slide is-beat" data-card="beat">
+              <img class="dc-poster-img is-dim-beat" src="./assets/images/poster_beat.jpg" alt="" />
+              <div id="lottieBeatCard" class="dc-lottie-stage is-beat"></div>
+              <div class="dc-top-glass is-beat">
+                <i data-lucide="music-4" class="lu-xs"></i>
+                <span>RHYTHM 音游</span>
+              </div>
+              <div class="dc-bottom-grad is-beat">
+                <div class="dc-eyebrow">RHYTHM GAME</div>
+                <div class="dc-sharp-title">娱乐模式</div>
+                <div class="dc-sharp-caption">跟随音乐律动 · 踩踏音符闯关</div>
+                <button type="button" class="dc-apple-btn" data-enter="beat">
+                  <span>开始游戏</span>
+                  <i data-lucide="play" class="lu-btn"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hub-Segment-bar">
+          <button id="deckDotKeep" class="hsb-pill active" type="button">
+            <i data-lucide="activity" class="lu-xs"></i><span>锻炼</span>
+          </button>
+          <button id="deckDotBeat" class="hsb-pill" type="button">
+            <i data-lucide="music-4" class="lu-xs"></i><span>娱乐</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-PAGE 1: 锻炼模式 (Editorial Keep Studio) ==================== -->
+      <div id="tabKeepPanel" class="ank-tab-panel">
+        <div class="sub-nav-bar">
+          <button type="button" class="sub-back-btn" data-back-hub="1">
+            <i data-lucide="chevron-left" class="lu-sm"></i><span>返回</span>
+          </button>
+          <span class="sub-nav-title">锻炼模式</span>
+          <button type="button" class="sub-switch-btn" data-goto="beat">
+            <i data-lucide="music-4" class="lu-xs"></i><span>娱乐</span>
+          </button>
+        </div>
+
+        <div class="ed-sub-hero is-keep">
+          <img class="dc-poster-img is-dim" src="./assets/images/poster_keep.jpg" alt="" />
+          <div id="lottieKeepSub" class="ed-sub-lottie is-keep"></div>
+          <div class="ed-sub-top">
+            <div class="dc-top-glass is-inline">
+              <i data-lucide="activity" class="lu-xs"></i>
+              <span>KEEP 跟练</span>
+            </div>
+            <div class="ed-foot-seg" id="ankFootSeg">
+              <button type="button" class="ank-seg-btn active" data-foot="left">左脚 L</button>
+              <button type="button" class="ank-seg-btn" data-foot="right">右脚 R</button>
+            </div>
+          </div>
+          <div class="dc-bottom-grad is-keep ed-sub-grad">
+            <div class="dc-eyebrow">WORKOUT · 20 次</div>
+            <div class="ed-hero-title">经典打卡组</div>
+            <div id="ankRangeTip" class="ed-hero-cap">前 5 次自动校准 · 合格区间 70%–130%</div>
+            <button id="keepHeroStartBtn" class="dc-apple-btn" type="button">
+              <span>开始锻炼</span>
+              <i data-lucide="arrow-up-right" class="lu-btn"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="ed-pref-bar">
+          <button id="ankPosturePill" class="ed-pref-pill is-on" type="button">卧姿平躺 ⇄</button>
+          <button id="ankHoldPill" class="ed-pref-pill" type="button">保持 4 秒 ▾</button>
+          <button id="ankVoicePill" class="ed-pref-pill is-on" type="button">语音口令 ✓</button>
+        </div>
+
+        <div class="ed-sec-head">
+          <span class="ed-sec-title">更多训练组数</span>
+          <span class="ed-sec-sub">逐次计算合格率</span>
+        </div>
+
+        <div id="keepPlansList" class="keep-plans-list"></div>
+
+        <div class="ed-guide-card">
+          <div class="egc-head">
+            <i data-lucide="sparkles" class="lu-xs"></i>
+            <span>动作要领 · 单一踩油门</span>
+          </div>
+          <div class="egc-step"><span class="egc-num">1</span><span>先按舒适力度做 <b>5 次踩油门</b>，自动锁定个人合格区间；</span></div>
+          <div class="egc-step"><span class="egc-num">2</span><span>跟随语音口令重复 <b>向下踩保持 3–5 秒 → 缓慢放松</b>，自动记录打卡。</span></div>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-PAGE 2: 娱乐模式 (Editorial Rhythm Hall) ==================== -->
+      <div id="tabBeatPanel" class="ank-tab-panel">
+        <div class="sub-nav-bar is-dark">
+          <button type="button" class="sub-back-btn" data-back-hub="1">
+            <i data-lucide="chevron-left" class="lu-sm"></i><span>返回</span>
+          </button>
+          <span class="sub-nav-title">娱乐模式</span>
+          <button type="button" class="sub-switch-btn" data-goto="keep">
+            <i data-lucide="activity" class="lu-xs"></i><span>锻炼</span>
+          </button>
+        </div>
+
+        <div class="ed-sub-hero is-beat">
+          <img class="dc-poster-img is-dim-beat" src="./assets/images/poster_beat.jpg" alt="" />
+          <div id="lottieBeatSub" class="ed-sub-lottie is-beat"></div>
+          <div class="ed-sub-top">
+            <div class="dc-top-glass is-inline is-beat">
+              <i data-lucide="music-4" class="lu-xs"></i>
+              <span>RHYTHM 音游</span>
+            </div>
+            <button type="button" id="beatFootQuick" class="ed-foot-chip">左脚 L ⇄</button>
+          </div>
+          <div class="dc-bottom-grad is-beat ed-sub-grad">
+            <div class="dc-eyebrow">FEATURED TRACK</div>
+            <div id="beatHeroSongName" class="ed-hero-title">动感电音 · EDM</div>
+            <div id="beatHeroSongMeta" class="ed-hero-cap">128 BPM · 节奏大师主打电音风 · 20 次</div>
+            <div id="beatRepsRow" class="ed-reps-row">
+              <button type="button" class="bhc-rep-chip" data-reps="10">10次</button>
+              <button type="button" class="bhc-rep-chip" data-reps="15">15次</button>
+              <button type="button" class="bhc-rep-chip active" data-reps="20">20次</button>
+              <button type="button" class="bhc-rep-chip" data-reps="30">30次</button>
+            </div>
+            <button id="beatHeroPlayBtn" class="dc-apple-btn" type="button">
+              <span>开始闯关</span>
+              <i data-lucide="play" class="lu-btn"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="ed-sec-head is-dark">
+          <span class="ed-sec-title">精选开源歌单</span>
+          <span id="beatMusicStatus" class="ed-sec-sub">点击曲目试听 4 秒</span>
+        </div>
+        <div id="beatSongList" class="beat-song-list"></div>
+      </div>
+
+      <!-- ==================== SUB-PAGE 3: 打卡页 (Editorial Fitness Progress) ==================== -->
+      <div id="tabCheckinPanel" class="ank-tab-panel">
+        <div class="sub-nav-bar">
+          <button type="button" class="sub-back-btn" data-back-hub="1">
+            <i data-lucide="chevron-left" class="lu-sm"></i><span>返回</span>
+          </button>
+          <span class="sub-nav-title">打卡进度</span>
+          <span style="width:68px;"></span>
+        </div>
+
+        <div class="ed-ck-card">
+          <div class="ck-ring-left">
+            <div id="ckRingVisual" class="ck-ring-circle" style="--pct:0;">
+              <div class="ck-ring-inner">
+                <div id="ckDoneBig" class="ck-ring-num">0/4</div>
+                <div class="ck-ring-lbl">今日时段</div>
+              </div>
+            </div>
+          </div>
+          <div class="ck-ring-right">
+            <div class="ck-r-title">今日打卡进度</div>
+            <div id="ckRingSub" class="ck-r-sub">每日 4 个时段，规律完成更有效</div>
+            <div id="ankTodaySlots" class="ank-slots-grid" style="margin-top:10px;">
+              <div class="ank-slot"><span class="as-t">早 9 点</span><span class="as-v">0/20</span></div>
+              <div class="ank-slot"><span class="as-t">午 13 点</span><span class="as-v">0/20</span></div>
+              <div class="ank-slot"><span class="as-t">下午 17 点</span><span class="as-v">0/20</span></div>
+              <div class="ank-slot"><span class="as-t">晚 21 点</span><span class="as-v">0/20</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ed-sec-head">
+          <span class="ed-sec-title">7 天打卡执行表</span>
+          <span class="ed-sec-sub">自动同步云端</span>
+        </div>
+        <div id="ckInlineTable" class="ck-inline-table"></div>
+      </div>
+
+      <!-- 原 5 款趣味小游戏先隐藏保留 -->
+      <div id="legacyGamesWrap" style="display:none;">
+        <div class="sec-head">
+          <div class="sec-left">
+            <div class="sec-marker"></div>
+            <span class="sec-title">趣味肌电小游戏</span>
+          </div>
+          <span class="sec-sub" id="openCountText">同步后台配置</span>
+        </div>
+        <div id="gameGrid" class="cartridge-grid"></div>
+      </div>
+    </div>
+
+    <!-- 2. Fullscreen Game Canvas View -->
+    <div id="gameView" class="game-view">
+      <canvas id="h5Canvas"></canvas>
+      <div class="game-controls">
+        <div class="emg-meter">
+          <div id="emgFill" class="emg-fill"></div>
+          <div id="emgRedline" class="emg-redline"></div>
+          <div id="emgText" class="emg-text">肌电 0 mV</div>
+        </div>
+        <button id="holdBtn" class="ctrl-btn btn-hold" type="button">按住发力</button>
+        <button id="surgeBtn" class="ctrl-btn btn-surge" type="button">测红线</button>
+        <button id="finishBtn" class="ctrl-btn btn-finish" type="button">结算</button>
+      </div>
+    </div>
+
+    <!-- 3. Stage Guide Modal -->
+    <div id="guideModal" class="modal-screen">
+      <img id="guideBg" class="modal-bg" src="./assets/images/cover_cruise.jpg" alt="" />
+      <div class="modal-scrim"></div>
+      <div class="stage-board">
+        <div id="guideTitle" class="board-ribbon">晴空热气球</div>
+        <div class="hero-window">
+          <img id="guideCover" class="hero-art" src="./assets/images/cover_cruise.jpg" alt="" />
+          <div class="hero-hosp-tag">
+            <img src="./assets/images/xyeyy-logo.png" alt="" />
+            <span id="guideTag">AAWLab · 慢肌耐力</span>
+          </div>
+        </div>
+        <div id="guideTiles" class="mechanic-grid"></div>
+        <div class="emg-ruler">
+          <div class="er-seg er-rest">放松区</div>
+          <div id="erGood" class="er-seg er-good">有效区 ≥70mV</div>
+          <div id="erDanger" class="er-seg er-danger">红线 260mV</div>
+        </div>
+        <!-- 开局前电极皮肤贴合实时检测 + 3步佩戴引导（真实蓝牙模式显示） -->
+        <div id="precheckBox" class="precheck-box" style="display:none;">
+          <div class="pc-head">
+            <div class="pc-head-l">
+              <span id="pcDot" class="pc-dot d-ok"></span>
+              <span id="pcTitle" class="pc-title">电极已紧密贴合皮肤</span>
+            </div>
+            <span id="pcRight" class="pc-mv">0 mV</span>
+          </div>
+          <div id="pcSteps" class="pc-steps" style="display:none;">
+            <div class="pc-step"><span class="pc-num">1</span><span class="pc-txt">擦净目标肌群皮肤油脂与汗液</span></div>
+            <div class="pc-step"><span class="pc-num">2</span><span class="pc-txt">传感器紧贴肌腹，轻压 3 秒排空缝隙</span></div>
+            <div class="pc-step"><span class="pc-num">3</span><span class="pc-txt">保持放松 1 秒，上方变绿即可开始</span></div>
+          </div>
+        </div>
+        <div id="h5PfBadge" class="h5-pf-badge" style="display:none;">已记录个人力度 · 触发阈值 -- mV</div>
+        <div class="h5-guide-btns">
+          <button id="guideForceBtn" class="h5-force-btn" type="button">先测试校准</button>
+          <button id="guideStartBtn" class="play-big-btn" type="button">直接开始</button>
+        </div>
+        <button id="guideBackBtn" class="ghost-big-btn" type="button">返回大厅</button>
+      </div>
+    </div>
+
+    <!-- 4. 3-Star Settlement Modal -->
+    <div id="resultModal" class="modal-screen">
+      <img id="resultBg" class="modal-bg" src="./assets/images/cover_cruise.jpg" alt="" />
+      <div class="modal-scrim"></div>
+      <div class="stage-board">
+        <div id="resultRibbon" class="board-ribbon">挑战完成!</div>
+        <div class="stars-stage">
+          <img id="star1" class="v-star" src="./assets/images/star_gold.png" alt="" />
+          <img id="star2" class="v-star big" src="./assets/images/star_gold.png" alt="" />
+          <img id="star3" class="v-star" src="./assets/images/star_gold.png" alt="" />
+        </div>
+        <img class="settle-mascot" src="./assets/images/mascot_xyeyy.png" alt="云朵小助手" />
+        <div class="score-plaque">
+          <span class="sp-lbl">本局得分</span>
+          <span id="resScore" class="sp-val">0</span>
+        </div>
+        <div id="h5GuardBadge" class="h5-guard-badge" style="display:none;">🛡️ 稳控守护勋章 · 全程零越线 +30</div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-k">目标达标率</div><div id="resRate" class="stat-v" style="color:#16a34a;">0%</div></div>
+          <div class="stat-box"><div class="stat-k">训练时长</div><div id="resDur" class="stat-v">0s</div></div>
+          <div class="stat-box"><div class="stat-k">肌电峰值</div><div id="resPeak" class="stat-v">0 mV</div></div>
+          <div class="stat-box"><div class="stat-k">红线告警</div><div id="resAlerts" class="stat-v" style="color:#dc2626;">0</div></div>
+          <div class="stat-box"><div class="stat-k">剩余红心</div><div id="resLives" class="stat-v">5/5</div></div>
+          <div class="stat-box"><div class="stat-k">同步状态</div><div id="resSync" class="stat-v" style="color:#0284c7;">已上传</div></div>
+        </div>
+        <div class="modal-actions">
+          <button id="replayBtn" class="play-big-btn" type="button">再来一局</button>
+          <button id="homeBtn" class="ghost-big-btn" type="button">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Apple-Style Bluetooth Pairing Modal -->
+    <div id="bleModal" class="ble-modal">
+      <div id="bleMask" class="ble-mask"></div>
+      <div class="ble-sheet">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">连接肌电传感器</span>
+          <button id="bleCloseBtn" class="ble-done" type="button">完成</button>
+        </div>
+        <div id="bleStage" class="ble-stage is-idle">
+          <div class="ble-radar-box">
+            <div class="ble-wave w1"></div>
+            <div class="ble-wave w2"></div>
+            <div class="ble-wave w3"></div>
+            <div class="ble-sweep"></div>
+            <div class="ble-orbit o1"></div>
+            <div class="ble-orbit o2"></div>
+            <div class="ble-ok-ring"></div>
+            <div class="ble-core">
+              <div class="ble-check-mark"></div>
+              <div class="ble-bt-icon">
+                <div class="bt-stem"></div>
+                <div class="bt-top"></div>
+                <div class="bt-bot"></div>
+              </div>
+            </div>
+          </div>
+          <div id="bleStageTitle" class="ble-stage-title">准备连接 AAW sEMG Core</div>
+          <div id="bleStageSub" class="ble-stage-sub">支持 Chrome / Edge 浏览器低功耗蓝牙直连</div>
+        </div>
+        <div id="bleConnCard" class="ble-conn-card" style="display:none;">
+          <div>
+            <div id="bleConnName" class="bcc-name">AAWLab sEMG</div>
+            <div id="bleConnSub" class="bcc-sub">实时 0.0 mV · 信号顺畅</div>
+          </div>
+          <button id="bleDiscBtn" class="bcc-off" type="button">断开</button>
+        </div>
+        <div class="ble-actions">
+          <button id="bleActionBtn" class="ble-btn primary" type="button">搜索并配对 AAW sEMG Core</button>
+          <button id="bleReconnectBtn" class="ble-btn ghost" type="button" style="display:none;">直接重连上次设备</button>
+          <button id="bleAllBtn" class="ble-text-link" type="button">未搜到设备？扫描附近全部蓝牙</button>
+          <button id="bleSimBtn" class="ble-text-link" type="button">先用模拟信号体验</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. Apple 风格安全红线快捷配置弹窗 -->
+    <div id="redlineModal" class="ble-modal">
+      <div id="rlMask" class="ble-mask"></div>
+      <div class="ble-sheet" style="min-height:auto;">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">安全红线设置</span>
+          <button id="rlSaveTopBtn" class="ble-done" type="button">保存</button>
+        </div>
+        <div class="h5-rl-box">
+          <div class="h5-rl-row">
+            <div>
+              <div class="h5-rl-t">开启安全红线守护</div>
+              <div class="h5-rl-s">80% 边缘预警 · 越线震动 · 零越线勋章</div>
+            </div>
+            <input id="rlEnabledChk" type="checkbox" class="h5-ios-switch" checked />
+          </div>
+        </div>
+        <div id="rlSliderBox" class="h5-rl-box">
+          <div class="h5-rl-row" style="margin-bottom:10px;">
+            <span class="h5-rl-t">红线上限阈值</span>
+            <span id="rlDraftMvTxt" class="h5-rl-big">260 mV</span>
+          </div>
+          <div class="h5-rl-presets">
+            <button type="button" class="h5-rl-preset" data-mv="180">轻柔 180</button>
+            <button type="button" class="h5-rl-preset active" data-mv="260">标准 260</button>
+            <button type="button" class="h5-rl-preset" data-mv="340">进阶 340</button>
+          </div>
+          <input id="rlRange" type="range" min="120" max="400" step="10" value="260" style="width:100%;accent-color:#ff3b30;" />
+          <div class="h5-rl-scale">
+            <span>120 mV</span>
+            <span id="rlWarnTxt">80% 预警 208 mV</span>
+            <span>400 mV</span>
+          </div>
+        </div>
+        <button id="rlSaveBtn" class="ble-btn primary" type="button" style="width:100%;">保存并生效</button>
+      </div>
+    </div>
+
+    <!-- 7. 赛前 4 秒个人发力测试校准弹窗 -->
+    <div id="forceTestModal" class="ble-modal">
+      <div id="ftMask" class="ble-mask"></div>
+      <div class="ble-sheet" style="min-height:auto;text-align:center;">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">个人发力校准</span>
+          <button id="ftCloseBtn" class="ble-done" type="button">关闭</button>
+        </div>
+        <div id="ftStepTag" class="h5-ft-tag">第 1 步 / 共 2 步</div>
+        <div id="ftTitle" class="h5-ft-title">保持放松 2 秒</div>
+        <div id="ftSub" class="h5-ft-sub">记录你的自然静息基线</div>
+        <div class="h5-ft-num"><span id="ftLiveNum">0.0</span><small>mV</small></div>
+        <div class="h5-ft-bar"><div id="ftBarFill" class="h5-ft-fill" style="width:0%;"></div></div>
+        <div id="ftResultSummary" class="h5-ft-res" style="display:none;"></div>
+        <div class="ble-actions" style="margin-top:16px;">
+          <button id="ftDoneBtn" class="ble-btn primary" type="button" style="display:none;">立即开始游戏</button>
+          <button id="ftRetryBtn" class="ble-text-link" type="button" style="display:none;">重新测试</button>
+        </div>
+      </div>
+    </div>
+    <!-- 8. 个人专属档案弹窗（唯一身份，仅修改本人昵称） -->
+    <div id="profileModal" class="ble-modal">
+      <div id="profMask" class="ble-mask"></div>
+      <div class="ble-sheet" style="min-height:auto;">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">我的训练档案</span>
+          <button id="profCloseBtn" class="ble-done" type="button">关闭</button>
+        </div>
+        <div class="h5-rl-box">
+          <div class="h5-rl-row">
+            <span class="h5-rl-t">专属编号</span>
+            <span id="profIdVal" class="h5-prof-id">--</span>
+          </div>
+        </div>
+        <div class="h5-rl-box">
+          <div class="h5-rl-t" style="margin-bottom:8px;">我的昵称</div>
+          <input id="profNameInput" class="h5-prof-input" type="text" maxlength="20" placeholder="请输入你的昵称" />
+        </div>
+        <div class="h5-rl-box">
+          <div class="h5-rl-t" style="margin-bottom:8px;">病房 / 护理单元（选填）</div>
+          <input id="profWardInput" class="h5-prof-input" type="text" maxlength="30" placeholder="如：骨科三病区 / 肾内科" />
+        </div>
+        <button id="profSaveBtn" class="ble-btn primary" type="button" style="width:100%;">保存档案</button>
+      </div>
+    </div>
+    <!-- 2B. Single-Foot Ankle Pump Fullscreen Dual-Mode View -->
+    <div id="ankleView" class="ankle-view">
+      <div class="ank-top-bar">
+        <button id="ankBackBtn" class="ank-top-btn" type="button">
+          <i data-lucide="chevron-left" class="lu-sm"></i><span>返回</span>
+        </button>
+        <div class="ank-mode-switch" id="ankLiveModeSwitch">
+          <button type="button" class="ams-btn active" data-mode="keep">锻炼模式</button>
+          <button type="button" class="ams-btn" data-mode="beat">娱乐模式</button>
+        </div>
+        <button id="ankFinishBtn" class="ank-top-done" type="button">完成打卡</button>
+      </div>
+
+      <div class="ank-live-strip">
+        <div class="als-left">
+          <span id="ankLiveFootTag" class="als-foot">左脚 L</span>
+          <span id="ankLiveSets" class="als-sets">00 / 20 次</span>
+        </div>
+        <div id="ankLivePhase" class="als-phase">准备开始</div>
+      </div>
+
+      <div class="ank-canvas-wrap">
+        <canvas id="ankleCanvas"></canvas>
+      </div>
+
+      <div class="ank-ctrl-bar">
+        <button id="ankPauseBtn" class="ank-ctrl-btn is-ghost" type="button">暂停</button>
+        <button id="ankBgmToggleBtn" class="ank-ctrl-btn is-ghost" type="button">切歌</button>
+        <button id="ankSkipCalBtn" class="ank-ctrl-btn is-ghost" type="button" style="display:none;">跳过校准</button>
+        <button id="ankSimHoldBtn" class="ank-ctrl-btn is-hold" type="button">按住踩油门</button>
+        <button id="ankAutoBtn" class="ank-ctrl-btn is-auto" type="button">自动演示</button>
+        <div id="ankEmgBadge" class="ank-emg-badge">0 mV</div>
+      </div>
+    </div>
+
+    <!-- 9. 7 天打卡执行表弹窗 -->
+    <div id="ankleTableModal" class="ble-modal">
+      <div id="ankTableMask" class="ble-mask"></div>
+      <div class="ble-sheet ank-table-sheet">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">7 天打卡执行表</span>
+          <button id="ankTableCloseBtn" class="ble-done" type="button">完成</button>
+        </div>
+        <div id="ankTableWrap" class="ank-table-wrap"></div>
+        <div class="ank-guide-note">
+          <div><b>标准动作要领（单一踩油门）：</b></div>
+          <div>1. 先按舒适力度完成前 5 次踩油门，系统自动锁定你的个人合格区间；</div>
+          <div>2. 跟随语音或音乐节拍，脚尖平稳向下踩保持 3–5 秒，再缓慢放松回位。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10. 训练完成结算弹窗 -->
+    <div id="ankleDoneModal" class="ble-modal">
+      <div id="ankDoneMask" class="ble-mask"></div>
+      <div class="ble-sheet ed-done-sheet">
+        <div class="ble-handle"></div>
+        <div class="ble-head">
+          <span class="ble-title">本次训练完成</span>
+          <button id="ankDoneCloseBtn" class="ble-done" type="button">关闭</button>
+        </div>
+        <div id="ankDoneBadge" class="ank-done-badge">✓ 今日时段打卡已同步</div>
+        <div class="ank-done-big"><span id="ankDoneSets">0</span><small id="ankDoneTarget">/ 20 次合格</small></div>
+        <div id="ankDoneRange" class="ed-done-range">个人基准 -- mV · 合格区间 --</div>
+        <div class="ank-done-grid">
+          <div class="ank-dg-item"><div class="adg-k">合格率</div><div id="ankDoneRate" class="adg-v" style="color:#059669;">0%</div></div>
+          <div class="ank-dg-item"><div class="adg-k">完成次数</div><div id="ankDoneFoot" class="adg-v">0 / 20</div></div>
+          <div class="ank-dg-item"><div class="adg-k">训练时长</div><div id="ankDoneDur" class="adg-v">0s</div></div>
+        </div>
+        <div class="ble-actions" style="margin-top:16px;">
+          <button id="ankDoneAgainBtn" class="ed-sheet-primary" type="button">继续下一组（免校准）</button>
+          <button id="ankDoneTableBtn" class="ed-sheet-ghost" type="button">查看 7 天打卡表</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./vendor/swiper-bundle.min.js"></script>
+  <script src="./vendor/lottie.min.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script src="./vendor/confetti.browser.min.js"></script>
+  <script src="./h5-app.js"></script>
+  <script src="./ankle-trainer.js"></script>
+</body>
+</html>

@@ -1,0 +1,778 @@
+<view class="lobby ed-lobby {{ (ankleLobbyMode === 'beat' || (ankleLobbyMode === 'hub' && ankleFrontCard === 'beat')) ? 'is-dark' : '' }}">
+  <!-- 顶部极简导航栏：左侧 AAWLab 品牌字标 + 右侧打卡与蓝牙胶囊（避让微信原生胶囊） -->
+  <view class="ed-top-bar" style="padding-top: {{ navTopPx }}px; padding-right: {{ (menuWidthPx ? (menuWidthPx + 18) : 104) }}px;">
+    <view class="ed-brand" style="height: {{ menuHeightPx }}px;" bindtap="goProfile">
+      <view class="ed-bw-dot"></view>
+      <text class="ed-bw-txt">AAWLab</text>
+    </view>
+    <view class="ed-top-pills" style="height: {{ menuHeightPx }}px;">
+      <view class="ed-top-ck" data-mode="checkin" bindtap="setAnkleLobbyMode">
+        <text>打卡 </text>
+        <text class="ed-ck-num">{{ ankleDoneCount || 0 }}/4</text>
+      </view>
+      <view class="ed-ble-pill {{ connected ? 'is-on' : (autoReconnecting ? 'is-reconn' : '') }}" bindtap="openBleSheet">
+        <view class="ed-dot {{ autoReconnecting && !connected ? 'is-reconn' : '' }}" wx:if="{{ !(connected && mode === 'ble') }}"></view>
+        <view class="pill-rssi {{ rssiLevel <= 1 ? 'is-weak' : (rssiLevel === 2 ? 'is-mid' : '') }}" wx:else>
+          <view class="pr b1 {{ rssiLevel >= 1 ? 'lit' : '' }}"></view>
+          <view class="pr b2 {{ rssiLevel >= 2 ? 'lit' : '' }}"></view>
+          <view class="pr b3 {{ rssiLevel >= 3 ? 'lit' : '' }}"></view>
+          <view class="pr b4 {{ rssiLevel >= 4 ? 'lit' : '' }}"></view>
+        </view>
+        <text class="ed-ble-txt">{{ connected ? (mode === 'simulator' ? '模拟' : (rssiText || '已连')) : (autoReconnecting ? '重连' : '未连') }}</text>
+        <block wx:if="{{ connected }}">
+          <view class="ed-sep"></view>
+          <view class="ios-bat {{ (!rawCharging && batteryPct !== null && batteryPct <= 20) ? 'is-low' : (rawCharging ? 'is-chg' : '') }}">
+            <view class="ios-bat-body">
+              <view class="ios-bat-fill" style="width: {{ batteryPct !== null ? batteryPct : 50 }}%;"></view>
+              <view class="ios-bat-shine" wx:if="{{ rawCharging }}"></view>
+            </view>
+            <view class="ios-bat-cap"></view>
+            <text class="ios-chg-bolt" wx:if="{{ rawCharging }}">⚡</text>
+          </view>
+          <text class="ed-bat-txt">{{ batteryPct !== null ? (batteryPct + '%') : '--%' }}</text>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <!-- 安全红线越线顶部强警示横幅 -->
+  <view class="rl-breach-banner" wx:if="{{ connected && emgRedlineZone === 'danger' }}" style="top: {{ hudTopPx + 4 }}px;">
+    <view class="rl-breach-dot"></view>
+    <text class="rl-breach-txt">超过安全红线 · 请立即放松（{{ rmsMv }} / {{ config.dangerThresholdMv }} mV）</text>
+  </view>
+
+  <!-- 主界面充电剩余时间独立状态条（充电时自动显现） -->
+  <view class="home-chg-bar ed-chg-bar" wx:if="{{ connected && rawCharging }}" bindtap="openBleSheet">
+    <view class="hcb-left">
+      <view class="ios-bat is-chg">
+        <view class="ios-bat-body">
+          <view class="ios-bat-fill" style="width: {{ batteryPct !== null ? batteryPct : 65 }}%;"></view>
+          <view class="ios-bat-shine"></view>
+        </view>
+        <view class="ios-bat-cap"></view>
+        <text class="ios-chg-bolt">⚡</text>
+      </view>
+      <text class="hcb-title">正在充电{{ batteryPct !== null ? (' · ' + batteryPct + '%') : '' }}</text>
+    </view>
+    <text class="hcb-eta">{{ chargeEtaText || '预计约 45 分钟充满' }}</text>
+  </view>
+
+  <!-- ==================== HOME HUB: 极简居中修长扇面大卡（与 H5 1:1 对齐） ==================== -->
+  <view wx:if="{{ ankleLobbyMode === 'hub' }}" class="ed-hub-wrap">
+    <view class="ed-deck-stage">
+      <!-- Slide 1: 锻炼模式 -->
+      <view class="ed-deck-card is-keep {{ ankleFrontCard === 'keep' ? 'is-front' : 'is-back' }}" data-card="keep" bindtap="onTapDeckCard">
+        <image class="ed-poster-img is-dim" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
+        <!-- 与 H5 完全一致的开源蹬踏小人循环动画（HTTPS 加载，零包体积占用） -->
+        <image class="ed-anim-char is-keep" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/leg_press_anim.gif" mode="aspectFit" />
+        <view class="ed-top-glass" wx:if="{{ ankleFrontCard === 'keep' }}">
+          <text class="etg-dot is-keep"></text>
+          <text>KEEP 跟练</text>5xianshi de buyizhi 
+        </view>
+        <view class="ed-bot-grad is-keep" wx:if="{{ ankleFrontCard === 'keep' }}">
+          <text class="ed-eyebrow">WORKOUT MODE</text>
+          <text class="ed-sharp-title">锻炼模式</text>
+          <text class="ed-sharp-cap">动作节拍带练 · 自动记录合格率</text>
+          <view class="ed-white-btn">开始锻炼 ↗</view>
+        </view>
+      </view>
+
+      <!-- Slide 2: 娱乐模式 -->
+      <view class="ed-deck-card is-beat {{ ankleFrontCard === 'beat' ? 'is-front' : 'is-back' }}" data-card="beat" bindtap="onTapDeckCard">
+        <image class="ed-poster-img is-dim-beat" src="/assets/images/poster_beat.jpg" mode="aspectFill" />
+        <!-- 与 H5 完全一致的开源环形频谱循环动画 -->
+        <image class="ed-anim-char is-beat" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/music_circle_anim.gif" mode="aspectFit" />
+        <view class="ed-top-glass is-beat" wx:if="{{ ankleFrontCard === 'beat' }}">
+          <text class="etg-dot is-beat"></text>
+          <text>RHYTHM 音游</text>
+        </view>
+        <view class="ed-bot-grad is-beat" wx:if="{{ ankleFrontCard === 'beat' }}">
+          <text class="ed-eyebrow">RHYTHM GAME</text>
+          <text class="ed-sharp-title">娱乐模式</text>
+          <text class="ed-sharp-cap">跟随音乐律动 · 踩踏音符闯关</text>
+          <view class="ed-white-btn">开始游戏 ▷</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 底部精致胶囊分段器（与 H5 1:1 对齐） -->
+    <view class="ed-seg-bar">
+      <view class="ed-seg-pill {{ ankleFrontCard === 'keep' ? 'active' : '' }}" data-card="keep" bindtap="selectDeckCard">锻炼</view>
+      <view class="ed-seg-pill {{ ankleFrontCard === 'beat' ? 'active' : '' }}" data-card="beat" bindtap="selectDeckCard">娱乐</view>
+    </view>
+  </view>
+
+  <!-- ==================== SUB-PAGE 1: 锻炼模式 ==================== -->
+  <view wx:elif="{{ ankleLobbyMode === 'keep' }}" class="ed-tab-body">
+    <view class="ed-sub-nav">
+      <view class="ed-nav-btn" data-mode="hub" bindtap="setAnkleLobbyMode">‹ 返回</view>
+      <text class="ed-nav-title">锻炼模式</text>
+      <view class="ed-nav-btn" data-mode="beat" bindtap="setAnkleLobbyMode">娱乐 ♪</view>
+    </view>
+
+    <view class="ed-sub-hero is-keep">
+      <image class="ed-poster-img is-dim" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
+      <image class="ed-anim-char is-keep is-sub" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/leg_press_anim.gif" mode="aspectFit" />
+      <view class="ed-sub-top">
+        <view class="ed-top-glass is-inline">
+          <text class="etg-dot is-keep"></text>
+          <text>KEEP 跟练</text>
+        </view>
+        <view class="ed-foot-seg">
+          <view class="ed-foot-btn {{ ankleFoot === 'left' ? 'active' : '' }}" data-foot="left" bindtap="setAnkleFoot">左脚 L</view>
+          <view class="ed-foot-btn {{ ankleFoot === 'right' ? 'active' : '' }}" data-foot="right" bindtap="setAnkleFoot">右脚 R</view>
+        </view>
+      </view>
+      <view class="ed-bot-grad is-keep ed-sub-grad">
+        <text class="ed-eyebrow">WORKOUT · 20 次</text>
+        <text class="ed-hero-title">经典打卡组</text>
+        <text class="ed-hero-cap">前 5 次自动校准 · 合格区间 70%–130%</text>
+        <view class="ed-white-btn" data-reps="20" data-mode="keep" bindtap="launchAnkle">开始锻炼 ↗</view>
+      </view>
+    </view>
+
+    <view class="ed-pref-bar">
+      <view class="ed-pref-pill is-on" bindtap="toggleAnklePosture">{{ anklePosture === 'standing' ? '站姿踩踏 ⇄' : '卧姿平躺 ⇄' }}</view>
+      <view class="ed-pref-pill" bindtap="cycleAnkleHold">保持 {{ ankleHoldSec || 4 }} 秒 ▾</view>
+      <view class="ed-pref-pill {{ ankleVoiceOn !== false ? 'is-on' : '' }}" bindtap="toggleAnkleVoice">{{ ankleVoiceOn !== false ? '语音口令 ✓' : '语音静音' }}</view>
+    </view>
+
+    <view class="ed-sec-head">
+      <text class="ed-sec-title">更多训练组数</text>
+      <text class="ed-sec-sub">逐次计算合格率</text>
+    </view>
+
+    <view class="ed-plans-list">
+      <view class="ed-plan-row" wx:for="{{ anklePlans }}" wx:key="id" wx:if="{{ item.reps !== 20 }}">
+        <view class="epr-left">
+          <view class="epr-num-pill" style="background: {{ item.soft }}; color: {{ item.dark }};">
+            <text class="epr-num">{{ item.reps }}</text>
+            <text class="epr-unit">次</text>
+          </view>
+          <view class="epr-info">
+            <view class="epr-title">{{ item.title }}</view>
+            <view class="epr-sub">{{ item.est }} · {{ item.desc }}</view>
+          </view>
+        </view>
+        <view class="epr-go" data-reps="{{ item.reps }}" data-mode="keep" bindtap="launchAnkle">开始 ↗</view>
+      </view>
+    </view>
+
+    <view class="ed-guide-card">
+      <view class="egc-head">动作要领 · 单一踩油门</view>
+      <view class="egc-step"><text class="egc-num">1</text><text class="egc-txt">先按舒适力度做 5 次踩油门，自动锁定个人合格区间；</text></view>
+      <view class="egc-step"><text class="egc-num">2</text><text class="egc-txt">跟随语音口令重复 向下踩保持 3–5 秒 → 缓慢放松，自动记录打卡。</text></view>
+    </view>
+  </view>
+
+  <!-- ==================== SUB-PAGE 2: 娱乐模式 ==================== -->
+  <view wx:elif="{{ ankleLobbyMode === 'beat' }}" class="ed-tab-body">
+    <view class="ed-sub-nav is-dark">
+      <view class="ed-nav-btn" data-mode="hub" bindtap="setAnkleLobbyMode">‹ 返回</view>
+      <text class="ed-nav-title">娱乐模式</text>
+      <view class="ed-nav-btn" data-mode="keep" bindtap="setAnkleLobbyMode">锻炼 ◎</view>
+    </view>
+
+    <view class="ed-sub-hero is-beat">
+      <image class="ed-poster-img is-dim-beat" src="/assets/images/poster_beat.jpg" mode="aspectFill" />
+      <image class="ed-anim-char is-beat is-sub" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/music_circle_anim.gif" mode="aspectFit" />
+      <view class="ed-sub-top">
+        <view class="ed-top-glass is-inline is-beat">
+          <text class="etg-dot is-beat"></text>
+          <text>RHYTHM 音游</text>
+        </view>
+        <view class="ed-foot-chip" bindtap="toggleAnkleFoot">{{ ankleFoot === 'right' ? '右脚 R ⇄' : '左脚 L ⇄' }}</view>
+      </view>
+      <view class="ed-bot-grad is-beat ed-sub-grad">
+        <text class="ed-eyebrow">FEATURED TRACK</text>
+        <text class="ed-hero-title">{{ ankleActiveSong.name }}</text>
+        <text class="ed-hero-cap">{{ ankleActiveSong.bpm }} · {{ ankleActiveSong.desc }} · {{ ankleBeatReps || 20 }} 次</text>
+        <view class="ed-reps-row">
+          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 10 ? 'active' : '' }}" data-reps="10" bindtap="setBeatReps">10次</view>
+          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 15 ? 'active' : '' }}" data-reps="15" bindtap="setBeatReps">15次</view>
+          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 20 ? 'active' : '' }}" data-reps="20" bindtap="setBeatReps">20次</view>
+          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 30 ? 'active' : '' }}" data-reps="30" bindtap="setBeatReps">30次</view>
+        </view>
+        <view class="ed-white-btn" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" bindtap="launchAnkle">开始闯关 ▷</view>
+      </view>
+    </view>
+
+    <view class="ed-sec-head is-dark">
+      <text class="ed-sec-title">精选开源歌单</text>
+      <text class="ed-sec-sub">点击切换曲目</text>
+    </view>
+
+    <view class="ed-song-list">
+      <view class="ed-song-row {{ item.id === ankleBgmId ? 'active' : '' }}" wx:for="{{ ankleBeatSongs }}" wx:key="id" data-id="{{ item.id }}" bindtap="selectBeatSong">
+        <view class="esr-left">
+          <view class="esr-disc" style="background: {{ item.grad }};">{{ item.icon }}</view>
+          <view class="esr-info">
+            <view class="esr-name">{{ item.name }}</view>
+            <view class="esr-meta">{{ item.bpm }} · {{ item.desc }}</view>
+          </view>
+        </view>
+        <view class="esr-go" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" data-id="{{ item.id }}" catchtap="launchAnkleSong">开打 ▷</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== SUB-PAGE 3: 打卡进度 ==================== -->
+  <view wx:else class="ed-tab-body">
+    <view class="ed-sub-nav">
+      <view class="ed-nav-btn" data-mode="hub" bindtap="setAnkleLobbyMode">‹ 返回</view>
+      <text class="ed-nav-title">打卡进度</text>
+      <view style="width: 112rpx;"></view>
+    </view>
+
+    <view class="ed-ck-card">
+      <view class="ed-ck-ring" style="background: conic-gradient(#10b981 {{ (ankleDoneCount || 0) * 25 }}%, #e2e8f0 0);">
+        <view class="ed-ck-inner">
+          <text class="ed-ck-big">{{ ankleDoneCount || 0 }}/4</text>
+          <text class="ed-ck-lbl">今日时段</text>
+        </view>
+      </view>
+      <view class="ed-ck-right">
+        <view class="ed-ck-title">今日打卡进度</view>
+        <view class="ed-ck-sub">{{ ankleTodayReps > 0 ? ('今日已累计完成 ' + ankleTodayReps + ' 次踩油门') : '每日 4 个时段，规律完成更有效' }}</view>
+        <view class="ed-ck-slots">
+          <view class="ed-ck-slot {{ item.status === 'done' ? 'is-done' : (item.status === 'partial' ? 'is-part' : (item.key === ankleCurSlot ? 'is-now' : '')) }}" wx:for="{{ ankleTodaySlots }}" wx:key="key">
+            <text class="ecs-t">{{ item.label }}</text>
+            <text class="ecs-v">{{ item.status === 'done' ? ('✓' + item.sets) : (item.sets + '/' + item.targetSets) }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="ed-sec-head">
+      <text class="ed-sec-title">7 天打卡执行表</text>
+      <text class="ed-sec-sub">自动同步云端</text>
+    </view>
+    <view class="ed-tbl-card">
+      <view class="ed-tbl-row is-head">
+        <text class="etc-d">日期</text>
+        <text class="etc-c">早9点</text>
+        <text class="etc-c">午13点</text>
+        <text class="etc-c">下午17点</text>
+        <text class="etc-c">晚21点</text>
+      </view>
+      <view class="ed-tbl-row {{ item.isToday ? 'is-today' : '' }}" wx:for="{{ ankleDays }}" wx:key="date">
+        <text class="etc-d">{{ item.shortLabel }}</text>
+        <text class="etc-c {{ s.status === 'done' ? 'is-done' : (s.status === 'partial' ? 'is-part' : '') }}" wx:for="{{ item.slots }}" wx:for-item="s" wx:key="key">{{ s.status === 'done' ? ('✓' + s.sets) : (s.sets > 0 ? s.sets : '—') }}</text>
+      </view>
+      <view class="ed-tbl-empty" wx:if="{{ !ankleDays || ankleDays.length === 0 }}">暂无记录，完成一次训练后自动生成</view>
+    </view>
+  </view>
+
+  <!-- 原 5 款趣味小游戏先隐藏保留 -->
+  <view wx:if="{{ showLegacyGames }}">
+    <view class="section-bar">
+      <view class="section-left">
+        <view class="section-marker"></view>
+        <text class="section-title">趣味肌电小游戏</text>
+      </view>
+      <text class="section-link" bindtap="goLogs">训练记录 ›</text>
+    </view>
+
+    <!-- 5 款立体白框插画游戏卡带 -->
+    <view class="cartridge-grid">
+    <!-- 1. 雷电战机 -->
+    <view wx:if="{{!config.enabledGames || config.enabledGames.raiden !== false}}" class="cartridge" hover-class="cart-down" bindtap="launchGame" data-mode="raiden">
+      <image class="cart-art" src="/assets/images/cover_raiden.jpg" mode="aspectFill" />
+      <view class="cart-shade"></view>
+      <view class="cart-badge b-blue">空战协调</view>
+      <view class="cart-bottom">
+        <view class="cart-meta">
+          <view class="cart-name">雷电战机</view>
+          <view class="star-row">
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+          </view>
+        </view>
+        <view class="go-btn"><view class="go-gloss"></view><text>开玩</text></view>
+      </view>
+    </view>
+
+    <!-- 2. 像素小恐龙 -->
+    <view wx:if="{{!config.enabledGames || config.enabledGames.dino !== false}}" class="cartridge" hover-class="cart-down" bindtap="launchGame" data-mode="dino">
+      <image class="cart-art" src="/assets/images/cover_dino.jpg" mode="aspectFill" />
+      <view class="cart-shade"></view>
+      <view class="cart-badge b-green">快肌跑酷</view>
+      <view class="cart-bottom">
+        <view class="cart-meta">
+          <view class="cart-name">快跑小恐龙</view>
+          <view class="star-row">
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+          </view>
+        </view>
+        <view class="go-btn"><view class="go-gloss"></view><text>开玩</text></view>
+      </view>
+    </view>
+
+    <!-- 3. 晴空热气球 -->
+    <view wx:if="{{!config.enabledGames || config.enabledGames.cruise !== false}}" class="cartridge" hover-class="cart-down" bindtap="launchGame" data-mode="cruise">
+      <image class="cart-art" src="/assets/images/cover_cruise.jpg" mode="aspectFill" />
+      <view class="cart-shade"></view>
+      <view class="cart-badge b-amber">慢肌耐力</view>
+      <view class="cart-bottom">
+        <view class="cart-meta">
+          <view class="cart-name">晴空热气球</view>
+          <view class="star-row">
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+          </view>
+        </view>
+        <view class="go-btn"><view class="go-gloss"></view><text>开玩</text></view>
+      </view>
+    </view>
+
+    <!-- 4. 活力投篮王 -->
+    <view wx:if="{{!config.enabledGames || config.enabledGames.inflate !== false}}" class="cartridge" hover-class="cart-down" bindtap="launchGame" data-mode="inflate">
+      <image class="cart-art" src="/assets/images/cover_inflate.jpg" mode="aspectFill" />
+      <view class="cart-shade"></view>
+      <view class="cart-badge b-teal">街球投篮</view>
+      <view class="cart-bottom">
+        <view class="cart-meta">
+          <view class="cart-name">活力投篮王</view>
+          <view class="star-row">
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+          </view>
+        </view>
+        <view class="go-btn"><view class="go-gloss"></view><text>开玩</text></view>
+      </view>
+    </view>
+
+    <!-- 5. 极速切水果（宽幅主推卡带） -->
+    <view wx:if="{{!config.enabledGames || config.enabledGames.slice !== false}}" class="cartridge wide" hover-class="cart-down" bindtap="launchGame" data-mode="slice">
+      <image class="cart-art" src="/assets/images/cover_slice.jpg" mode="aspectFill" />
+      <view class="cart-shade wide-shade"></view>
+      <view class="cart-badge b-coral">挥刀连斩 · 控力躲雷</view>
+      <view class="cart-bottom">
+        <view class="cart-meta">
+          <view class="cart-name wide-title">极速切水果</view>
+          <view class="star-row">
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <image class="mini-star" src="/assets/images/star_gold.png" mode="aspectFit" />
+            <text class="wide-sub">肌电飞刀 + 手指划屏双互动</text>
+          </view>
+        </view>
+        <view class="go-btn wide-go"><view class="go-gloss"></view><text>立即开玩</text></view>
+      </view>
+    </view>
+    </view>
+  </view>
+
+  <!-- 蓝牙连接与电极快速自检抽屉 -->
+  <view class="sheet-mask" wx:if="{{ showBleSheet }}" bindtap="closeSheets"></view>
+  <view class="sheet ble-sheet" wx:if="{{ showBleSheet }}">
+    <view class="sheet-handle"></view>
+    <view class="sheet-head">
+      <view class="sheet-head-l">
+        <text class="sheet-back" wx:if="{{ bleSheetTab === 'selfcheck' }}" bindtap="switchBleTab" data-tab="connect">‹ 返回</text>
+        <text class="sheet-title">{{ bleSheetTab === 'selfcheck' ? '佩戴位置检查' : (placementReady ? '连接肌电传感器' : '训练前佩戴检查') }}</text>
+      </view>
+      <text class="sheet-done" bindtap="closeSheets">{{ placementReady ? '完成' : '稍后' }}</text>
+    </view>
+
+    <!-- Tab 1: 设备搜索与苹果风雷达匹配动画 -->
+    <block wx:if="{{ bleSheetTab !== 'selfcheck' }}">
+      <!-- 雷达匹配视觉舞台（idle / scanning / connecting / paired） -->
+      <view class="ble-stage is-{{ bleStage }}">
+        <view class="ble-radar-box">
+          <!-- 扫描扩散波纹（scanning 时激活） -->
+          <view class="ble-wave w1" wx:if="{{ bleStage === 'scanning' }}"></view>
+          <view class="ble-wave w2" wx:if="{{ bleStage === 'scanning' }}"></view>
+          <view class="ble-wave w3" wx:if="{{ bleStage === 'scanning' }}"></view>
+          <view class="ble-sweep" wx:if="{{ bleStage === 'scanning' }}"></view>
+
+          <!-- 配对旋转轨道（connecting 时激活） -->
+          <view class="ble-orbit o1" wx:if="{{ bleStage === 'connecting' }}"></view>
+          <view class="ble-orbit o2" wx:if="{{ bleStage === 'connecting' }}"></view>
+
+          <!-- 成功光环（paired 时激活） -->
+          <view class="ble-ok-ring" wx:if="{{ bleStage === 'paired' }}"></view>
+
+          <!-- 中央传感器徽章（纯 CSS 矢量蓝牙/对勾，零 Emoji） -->
+          <view class="ble-core">
+            <view class="ble-check-mark" wx:if="{{ bleStage === 'paired' }}"></view>
+            <view class="ble-bt-icon" wx:else>
+              <view class="bt-stem"></view>
+              <view class="bt-top"></view>
+              <view class="bt-bot"></view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 状态主副文案 -->
+        <view class="ble-stage-title" wx:if="{{ bleStage === 'scanning' }}">
+          {{ devices.length > 0 ? ('已发现 ' + devices.length + ' 台肌电传感器') : '正在搜索附近传感器...' }}
+        </view>
+        <view class="ble-stage-title" wx:elif="{{ bleStage === 'connecting' }}">
+          正在配对 {{ connectingName || 'AAW sEMG Core' }}
+        </view>
+        <view class="ble-stage-title is-ok" wx:elif="{{ bleStage === 'paired' }}">
+          蓝牙配对成功
+        </view>
+        <view class="ble-stage-title" wx:elif="{{ scanEnded && !connected }}">
+          搜索已结束
+        </view>
+        <view class="ble-stage-title" wx:else>
+          {{ connected ? (mode === 'ble' ? '传感器已连接' : '当前为模拟体验模式') : '准备连接 AAW sEMG Core' }}
+        </view>
+
+        <view class="ble-stage-sub" wx:if="{{ bleStage === 'scanning' }}">
+          {{ devices.length > 0 ? '已发现传感器，正在自动配对...' : (nearbyCount ? '已收到 ' + nearbyCount + ' 个设备广播，未匹配到 AAW 名称' : '等待附近设备广播，开机后将自动配对') }}
+        </view>
+        <view class="ble-text-link" wx:if="{{ bleStage === 'scanning' && devices.length === 0 && allDevices.length > 0 }}" bindtap="onToggleShowAllBle">
+          {{ showAllBle ? '收起全部附近蓝牙' : ('查看附近全部蓝牙设备 (' + allDevices.length + ') ›') }}
+        </view>
+        <view class="ble-stage-sub" wx:elif="{{ bleStage === 'connecting' }}">
+          <view class="ble-step-dots">
+            <text class="bsd on">建立链路</text>
+            <text class="bsd-sep">›</text>
+            <text class="bsd {{ connectStep >= 2 ? 'on' : '' }}">发现服务</text>
+            <text class="bsd-sep">›</text>
+            <text class="bsd {{ connectStep >= 3 ? 'on' : '' }}">开启肌电</text>
+          </view>
+        </view>
+        <view class="ble-stage-sub is-ok" wx:elif="{{ bleStage === 'paired' }}">
+          即将进入电极快速自检...
+        </view>
+        <view class="ble-stage-sub" wx:elif="{{ scanEnded && !connected }}">
+          本轮收到 {{nearbyCount}} 个设备的广播，请重新搜索获取实时结果
+        </view>
+        <view class="ble-stage-sub" wx:else>
+          {{ connected && mode === 'ble' ? ((charging ? '正在充电，请勿佩戴' : (hasRaw ? '实时 ' + rmsMv + ' mV' : '等待肌电数据')) + (rssiText ? (' · 信号' + rssiText) : '')) : '支持微信真机低功耗蓝牙直连' }}
+        </view>
+      </view>
+
+      <!-- 已连接设备状态卡 -->
+      <view class="sheet-connected {{ leadOff ? 'is-warn' : '' }}" wx:if="{{ connected && bleStage !== 'connecting' && bleStage !== 'paired' }}">
+        <view class="sc-info">
+          <view class="sc-name-row">
+            <text class="sc-name">{{ deviceName }}</text>
+            <view class="pill-rssi sc-rssi {{ rssiLevel <= 1 ? 'is-weak' : (rssiLevel === 2 ? 'is-mid' : '') }}" wx:if="{{ mode === 'ble' && rssi !== null }}">
+              <view class="pr b1 {{ rssiLevel >= 1 ? 'lit' : '' }}"></view>
+              <view class="pr b2 {{ rssiLevel >= 2 ? 'lit' : '' }}"></view>
+              <view class="pr b3 {{ rssiLevel >= 3 ? 'lit' : '' }}"></view>
+              <view class="pr b4 {{ rssiLevel >= 4 ? 'lit' : '' }}"></view>
+            </view>
+            <text class="sc-rssi-txt" wx:if="{{ mode === 'ble' && rssiText }}">信号{{ rssiText }}</text>
+          </view>
+          <view class="sc-sub" wx:if="{{ charging }}">正在充电{{ chargeEtaText ? (' · ' + chargeEtaText) : '' }}</view>
+          <view class="sc-sub" wx:elif="{{ hasRaw && leadOff }}">{{leadOffText}}</view>
+          <view class="sc-sub" wx:elif="{{ !hasRaw }}">{{linkHint || '等待肌电数据'}}</view>
+          <view class="sc-sub" wx:else>实时 {{ rmsMv }} mV</view>
+          <view class="sc-bat-row" wx:if="{{ batteryPct !== null || batteryLabel || rawCharging }}" bindtap="onReadBattery">
+            <view class="ios-bat {{ (!rawCharging && batteryPct !== null && batteryPct <= 20) ? 'is-low' : (rawCharging ? 'is-chg' : '') }}" wx:if="{{ batteryPct !== null || rawCharging }}">
+              <view class="ios-bat-body">
+                <view class="ios-bat-fill" style="width: {{ batteryPct !== null ? batteryPct : 65 }}%;"></view>
+                <view class="ios-bat-shine" wx:if="{{ rawCharging }}"></view>
+              </view>
+              <view class="ios-bat-cap"></view>
+              <text class="ios-chg-bolt" wx:if="{{ rawCharging }}">⚡</text>
+            </view>
+            <text class="sc-sub">{{ batteryLabel || (batteryPct !== null ? (batteryPct + '%') : '') }}{{ rawCharging ? (' · ' + (chargeEtaText || '充电中')) : '' }} · 刷新</text>
+          </view>
+        </view>
+        <view class="sc-actions">
+          <view class="sc-check" hover-class="toy-down" bindtap="openSelfCheck">检查位置</view>
+          <view class="sc-off" bindtap="onDisconnect">断开</view>
+        </view>
+      </view>
+
+      <!-- 上次已配对设备一键自动重连卡片 -->
+      <view class="sheet-connected" wx:if="{{ !connected && savedDevice && bleStage !== 'connecting' && bleStage !== 'paired' }}">
+        <view class="sc-info">
+          <view class="sc-name">上次配对 · {{ savedDevice.name }}</view>
+          <view class="sc-sub">下次进入自动尝试重连</view>
+        </view>
+        <view class="sc-actions">
+          <view class="sc-check" hover-class="toy-down" bindtap="onConnectSaved">连接</view>
+          <view class="sc-off" bindtap="onForgetSaved">忘记</view>
+        </view>
+      </view>
+
+      <!-- 搜索到的设备列表（带 4 格 RSSI 信号柱与配对动画） -->
+      <view class="sheet-connected is-warn" wx:if="{{ pendingDevice && !connected && bleStage !== 'connecting' }}">
+        <view class="sc-sub">{{ pendingDevice }} 数据通道未就绪</view>
+        <view class="sc-actions">
+          <view class="sc-check" bindtap="onRetrySetup">重试开启</view>
+          <view class="sc-off" bindtap="onDisconnect">断开</view>
+        </view>
+      </view>
+      <view class="dev-list" wx:if="{{ !connected && (devices.length > 0 || (showAllBle && allDevices.length > 0)) && bleStage !== 'paired' }}">
+        <view
+          class="dev-row {{ connectingId === item.deviceId ? 'is-pairing' : '' }}"
+          hover-class="dev-row-down"
+          wx:for="{{ devices.length > 0 ? devices : allDevices }}"
+          wx:key="deviceId"
+          data-id="{{ item.deviceId }}"
+          data-name="{{ item.name }}"
+          bindtap="onConnectDevice"
+        >
+          <view class="dev-left">
+            <view class="rssi-bars">
+              <view class="rb r1 {{ item.rssiLevel >= 1 ? 'lit' : '' }}"></view>
+              <view class="rb r2 {{ item.rssiLevel >= 2 ? 'lit' : '' }}"></view>
+              <view class="rb r3 {{ item.rssiLevel >= 3 ? 'lit' : '' }}"></view>
+              <view class="rb r4 {{ item.rssiLevel >= 4 ? 'lit' : '' }}"></view>
+            </view>
+            <view>
+              <view class="dev-name">{{ item.name }}</view>
+              <view class="dev-id">{{ item.rssiText }} · {{ item.shortId }}</view>
+            </view>
+          </view>
+          <view class="dev-link {{ connectingId === item.deviceId ? 'is-busy' : '' }}">
+            <view class="mini-spin" wx:if="{{ connectingId === item.deviceId }}"></view>
+            <text>{{ connectingId === item.deviceId ? '配对中' : '连接' }}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 底部苹果风主次操作按钮 -->
+      <view class="ble-actions" wx:if="{{ bleStage === 'connecting' }}">
+        <view class="ble-btn ghost" hover-class="ble-btn-down" bindtap="onCancelConnect">取消配对</view>
+      </view>
+      <view class="ble-actions" wx:elif="{{ bleStage !== 'paired' }}">
+        <view wx:if="{{ mode !== 'ble' }}" class="ble-btn {{ scanning ? 'ghost' : 'primary' }}" hover-class="ble-btn-down" bindtap="onToggleScan">
+          {{ scanning ? '停止搜索' : (scanEnded ? '重新搜索 AAW sEMG Core' : '搜索 AAW sEMG Core') }}
+        </view>
+        <view class="ble-text-link" hover-class="ble-btn-down" bindtap="onStartSimulator" wx:if="{{ !connected && !pendingDevice }}">
+          先用模拟信号体验
+        </view>
+      </view>
+    </block>
+
+    <!-- 极简 Apple 风格信号检查与 3 秒校准 -->
+    <view wx:elif="{{charging}}" class="apple-check-card">
+      <view class="ac-status-row"><view class="ac-dot warn"></view><text class="ac-status-txt">充电保护中</text></view>
+      <view class="ac-hint">请拔掉充电线后再佩戴训练</view>
+    </view>
+    <block wx:else>
+      <view class="apple-check-card">
+        <view class="ac-status-row">
+          <view class="ac-dot {{ !connected || !hasRaw ? 'off' : (leadOff ? 'warn' : 'ok') }}"></view>
+          <text class="ac-status-txt">
+            {{ !connected ? '未连接传感器' : (!hasRaw ? '等待信号' : (leadOff ? '请贴紧皮肤' : '贴合良好')) }}
+          </text>
+          <text class="ac-base-tag" wx:if="{{ hasBaseline || scStep1 === 'pass' }}">基线 {{ scStep1 === 'pass' ? candidateMv : baselineMv }} mV</text>
+        </view>
+
+        <view class="ac-num-row">
+          <text class="ac-num">{{ hasRaw && !leadOff ? rmsMv : '—' }}</text>
+          <text class="ac-unit">mV</text>
+        </view>
+
+        <view class="ac-bar-bg">
+          <view class="rl-danger-zone" wx:if="{{ config.redlineEnabled !== false }}" style="left: {{ redlineMarkerPct }}%;"></view>
+          <view
+            class="ac-bar-fg {{ scCalibrating ? 'is-cal' : (emgRedlineZone === 'danger' ? 'is-danger' : (leadOff || emgRedlineZone === 'warn' ? 'is-warn' : '')) }}"
+            style="width: {{ scCalibrating ? scProgress : (hasRaw && !leadOff ? emgFillPct : 0) }}%;"
+          ></view>
+          <view class="rl-marker" wx:if="{{ config.redlineEnabled !== false }}" style="left: {{ redlineMarkerPct }}%;"></view>
+        </view>
+        <view class="ac-rl-row" wx:if="{{ config.redlineEnabled !== false }}">
+          <text class="ac-rl-txt {{ emgRedlineZone === 'danger' ? 'is-danger' : '' }}">{{ emgRedlineZone === 'danger' ? '已超安全红线，请放松' : ('安全红线标准 ' + config.dangerThresholdMv + ' mV') }}</text>
+        </view>
+
+        <view class="ac-hint" wx:if="{{ scCalibrating }}">静息后请轻握发力 1 次确认贴合</view>
+        <view class="ac-hint is-ok" wx:elif="{{ scStep1 === 'pass' }}">贴合验证通过，点击下方即可开始</view>
+        <view class="ac-hint is-warn" wx:elif="{{ hasRaw && leadOff }}">背面 3 颗金属电极需同时紧贴皮肤</view>
+        <view class="ac-hint" wx:else>点击下方开始贴合检测（需贴皮肤轻握 1 次）</view>
+      </view>
+
+      <view class="ble-actions" style="margin-top: 28rpx;">
+        <view class="ble-btn primary" wx:if="{{ !connected }}" bindtap="openBleSheet">重新连接</view>
+        <view class="ble-btn ghost" wx:elif="{{ !hasRaw && mode === 'ble' }}">等待信号...</view>
+        <view class="ble-btn primary" wx:elif="{{ scStep1 === 'pass' }}" bindtap="closeSheets">开始训练</view>
+        <view class="ble-btn ghost" wx:elif="{{ scCalibrating }}">校准中 {{ scProgress }}%</view>
+        <view class="ble-btn primary" wx:else bindtap="onStartSelfCheckCal">2 秒静息校准</view>
+        <view class="ble-text-link" wx:if="{{ connected && hasRaw && !leadOff && scStep1 !== 'pass' }}" bindtap="closeSheets">
+          直接去选游戏
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 开局自动检测进度卡片（成功自动进游戏，失败才展示提示卡片） -->
+  <view class="ac-modal-mask" wx:if="{{ showAutoCheck }}" catchtap="onCancelAutoCheck"></view>
+  <view class="ac-modal" wx:if="{{ showAutoCheck }}">
+    <!-- 状态 1 & 2: 自动检测进度条 / 检测通过 -->
+    <block wx:if="{{ autoCheckState !== 'failed' }}">
+      <view class="acm-top">
+        <view class="acm-badge {{ autoCheckState === 'ok' ? 'is-ok' : 'is-checking' }}">
+          <view class="acm-check" wx:if="{{ autoCheckState === 'ok' }}"></view>
+          <view class="acm-pulse" wx:else></view>
+        </view>
+        <view class="acm-pct">{{ autoCheckProgress }}%</view>
+      </view>
+      <view class="acm-title">{{ autoCheckTitle }}</view>
+      <view class="acm-sub">{{ autoCheckSub }}</view>
+      <view class="acm-bar-bg">
+        <view class="acm-bar-fg {{ autoCheckState === 'ok' ? 'is-ok' : '' }}" style="width: {{ autoCheckProgress }}%;"></view>
+      </view>
+      <!-- 实时肌电与安全红线标准条 -->
+      <view class="acm-rl-wrap" wx:if="{{ hasRaw }}">
+        <view class="rl-track">
+          <view class="rl-danger-zone" wx:if="{{ config.redlineEnabled !== false }}" style="left: {{ redlineMarkerPct }}%;"></view>
+          <view class="rl-fill is-{{ emgRedlineZone }}" style="width: {{ emgFillPct }}%;"></view>
+          <view class="rl-marker" wx:if="{{ config.redlineEnabled !== false }}" style="left: {{ redlineMarkerPct }}%;"></view>
+        </view>
+        <view class="acm-meta">
+          <text class="{{ emgRedlineZone === 'danger' ? 'is-danger' : '' }}">实时 {{ rmsMv }} mV</text>
+          <text wx:if="{{ config.redlineEnabled !== false }}"> · 安全红线 {{ config.dangerThresholdMv }} mV</text>
+        </view>
+      </view>
+      <view class="acm-cancel" wx:if="{{ autoCheckState === 'checking' }}" bindtap="onCancelAutoCheck">取消</view>
+    </block>
+
+    <!-- 状态 3: 检测未通过提示卡片 -->
+    <block wx:else>
+      <view class="acm-top">
+        <view class="acm-badge is-warn">
+          <view class="acm-bang"></view>
+        </view>
+        <view class="acm-live-pill" wx:if="{{ hasRaw }}">实时 {{ rmsMv }} mV</view>
+      </view>
+      <view class="acm-title">{{ autoCheckErrorTitle }}</view>
+      <view class="acm-sub">{{ autoCheckErrorSub }}</view>
+      <view class="acm-actions">
+        <view class="ble-btn primary" hover-class="ble-btn-down" bindtap="onRetryAutoCheck">重新检测</view>
+        <view class="acm-row-links">
+          <view class="ble-text-link" bindtap="onForceEnterGame">仍要直接进入</view>
+          <view class="acm-sep-dot"></view>
+          <view class="acm-link-muted" bindtap="onCancelAutoCheck">取消</view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 首次进入无档案自动弹出：原生 Apple / iOS Sheet 风格一键建档 -->
+  <view class="sheet-mask" wx:if="{{ showQuickProfile }}" bindtap="onSkipQuickProfile"></view>
+  <view class="sheet qp-sheet" wx:if="{{ showQuickProfile }}">
+    <view class="qp-grabber"></view>
+    <view class="qp-close" bindtap="onSkipQuickProfile">✕</view>
+
+    <view class="qp-hero">
+      <button class="qp-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onQuickChooseAvatar">
+        <image class="qp-avatar" src="{{ qpAvatarUrl || '/assets/images/mascot_xyeyy.png' }}" mode="aspectFill" />
+      </button>
+      <view class="qp-avatar-hint">轻触头像联动微信</view>
+      <view class="qp-title">完善个人档案</view>
+      <view class="qp-sub">自动匹配个性化训练强度</view>
+    </view>
+
+    <view class="qp-group">
+      <view class="qp-cell">
+        <text class="qp-cell-lbl">微信昵称</text>
+        <input
+          class="qp-cell-inp"
+          type="nickname"
+          value="{{ qpNickName }}"
+          bindinput="onQuickNickInput"
+          bindblur="onQuickNickInput"
+          placeholder="轻触使用微信昵称"
+          placeholder-class="qp-ph"
+        />
+      </view>
+      <view class="qp-sep"></view>
+      <view class="qp-cell">
+        <text class="qp-cell-lbl">训练部位</text>
+        <picker class="qp-picker" mode="selector" range="{{ qpMuscles }}" value="{{ qpMuscleIdx }}" bindchange="onQuickMusclePick">
+          <view class="qp-picker-val">
+            <text class="qp-val-txt">{{ qpMuscles[qpMuscleIdx] || '请选择' }}</text>
+            <text class="qp-chev">›</text>
+          </view>
+        </picker>
+      </view>
+      <view class="qp-sep"></view>
+      <view class="qp-stage-cell">
+        <text class="qp-cell-lbl">训练强度</text>
+        <view class="qp-seg">
+          <view
+            wx:for="{{ qpStages }}"
+            wx:key="id"
+            class="qp-seg-item {{ qpStageId === item.id ? 'active' : '' }}"
+            data-id="{{ item.id }}"
+            bindtap="onQuickStageTap"
+          >{{ item.short }}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="qp-agree" bindtap="onQuickTogglePrivacy">
+      <view class="qp-chk {{ qpAgreed ? 'on' : '' }}">{{ qpAgreed ? '✓' : '' }}</view>
+      <text class="qp-agree-txt">我已阅读并同意《用户隐私保护指引》与《辅助训练声明》</text>
+    </view>
+
+    <view class="qp-primary-btn" hover-class="qp-btn-down" bindtap="onQuickSubmitProfile">继续</view>
+    <view class="qp-skip" bindtap="onSkipQuickProfile">稍后再说</view>
+  </view>
+
+  <!-- Apple 风格安全红线快捷配置弹窗 -->
+  <view class="rl-sheet-mask" wx:if="{{ showRedlineSheet }}" bindtap="closeRedlineSheet"></view>
+  <view class="rl-sheet" wx:if="{{ showRedlineSheet }}">
+    <view class="rl-sheet-handle"></view>
+    <view class="rl-sheet-head">
+      <text class="rl-sheet-title">安全红线设置</text>
+      <text class="rl-sheet-done" bindtap="saveRedlineSettings">保存</text>
+    </view>
+
+    <view class="rl-group">
+      <view class="rl-cell">
+        <view class="rl-cell-left">
+          <text class="rl-cell-title">开启安全红线守护</text>
+          <text class="rl-cell-sub">80% 边缘预警 · 游戏过载保护 · 零越线勋章</text>
+        </view>
+        <switch checked="{{ rlDraftEnabled }}" color="#34c759" bindchange="onToggleRedlineDraft" />
+      </view>
+    </view>
+
+    <view class="rl-group {{ rlDraftEnabled ? '' : 'is-disabled' }}">
+      <view class="rl-val-row">
+        <text class="rl-cell-title">红线上限阈值</text>
+        <text class="rl-mv-big">{{ rlDraftDangerMv }} mV</text>
+      </view>
+      <view class="rl-presets">
+        <view class="rl-preset {{ rlDraftDangerMv === 180 ? 'active' : '' }}" data-mv="180" bindtap="onPickRedlinePreset">轻柔 180</view>
+        <view class="rl-preset {{ rlDraftDangerMv === 260 ? 'active' : '' }}" data-mv="260" bindtap="onPickRedlinePreset">标准 260</view>
+        <view class="rl-preset {{ rlDraftDangerMv === 340 ? 'active' : '' }}" data-mv="340" bindtap="onPickRedlinePreset">进阶 340</view>
+      </view>
+      <slider
+        class="rl-slider"
+        min="120"
+        max="400"
+        step="10"
+        value="{{ rlDraftDangerMv }}"
+        activeColor="#ff3b30"
+        backgroundColor="#e5e5ea"
+        block-size="22"
+        disabled="{{ !rlDraftEnabled }}"
+        bindchanging="onRedlineSlider"
+        bindchange="onRedlineSlider"
+      />
+      <view class="rl-scale-row">
+        <text>120 mV</text>
+        <text>80% 预警 {{ rlDraftWarnMv }} mV</text>
+        <text>400 mV</text>
+      </view>
+    </view>
+
+    <view class="rl-save-btn" hover-class="qp-btn-down" bindtap="saveRedlineSettings">保存并生效</view>
+  </view>
+
+  <!-- 首页右下角常驻动态小医生（透明动态 GIF + 轻触弹出 Apple 磨砂鼓励气泡） -->
+  <view class="mascot-dock" wx:if="{{ !showBleSheet && !showQuickProfile && !showAutoCheck && !showRedlineSheet }}" bindtap="onTapMascot">
+    <view class="mascot-bubble" wx:if="{{ showMascotTip }}">
+      <text class="mascot-bubble-txt">{{ mascotTip }}</text>
+    </view>
+    <image class="mascot-gif" src="/assets/images/mascot_xyeyy.gif" mode="aspectFit" />
+  </view>
+</view>

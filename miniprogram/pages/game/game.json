@@ -1,0 +1,5 @@
+{
+  "usingComponents": { "placement-guide": "/components/placement-guide/index" },
+  "navigationStyle": "custom",
+  "disableScroll": true
+}
