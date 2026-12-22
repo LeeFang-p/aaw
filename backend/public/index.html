@@ -851,7 +851,7 @@
                 <el-collapse v-model="configMoreOpen" style="margin: 12px 0 18px; border-radius: 10px; overflow: hidden;">
                   <el-collapse-item name="more">
                     <template #title>
-                      <span style="font-weight:600;color:#475569;padding-left:6px;">更多设置（开场校准、放松标准、久未训练提醒与体验开关）</span>
+                      <span style="font-weight:600;color:#475569;padding-left:6px;">更多设置（打卡时间点、开场校准、放松标准与体验开关）</span>
                     </template>
                     <el-row :gutter="24" style="padding: 8px 10px 0;">
                       <el-col :xs="24" :md="12">
@@ -872,6 +872,25 @@
                       <el-col :xs="24" :md="12">
                         <el-form-item label="久未训练预警 (天)">
                           <el-input-number v-model="configForm.inactiveWarnDays" :min="1" :max="14" style="width:100%;" />
+                        </el-form-item>
+                        <el-form-item label="每日打卡时间点">
+                          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">
+                            <el-tag
+                              v-for="h in configForm.checkinSlots"
+                              :key="h"
+                              :closable="configForm.checkinSlots.length > 1"
+                              type="primary"
+                              effect="light"
+                              @close="removeCheckinSlot(h)"
+                            >{{ formatSlotHour(h) }}</el-tag>
+                          </div>
+                          <div style="display:flex;gap:8px;align-items:center;">
+                            <el-select v-model="newSlotHour" size="small" style="width:110px;" placeholder="选择时间">
+                              <el-option v-for="h in hourOptions" :key="h" :label="formatSlotHour(h)" :value="h" :disabled="configForm.checkinSlots.includes(h)" />
+                            </el-select>
+                            <el-button size="small" :disabled="configForm.checkinSlots.length >= 6 || configForm.checkinSlots.includes(newSlotHour)" @click="addCheckinSlot">+ 添加时段</el-button>
+                          </div>
+                          <div class="txt-muted" style="font-size:12px;line-height:1.4;margin-top:4px;">可自定义 1~6 个每日打卡时间点，小程序打卡表与后台达标率统计同步生效</div>
                         </el-form-item>
                         <el-form-item label="方案备注">
                           <el-input v-model="configForm.label" placeholder="如：标准脚尖下压 20 次统一方案" />

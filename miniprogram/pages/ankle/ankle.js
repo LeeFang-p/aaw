@@ -2,6 +2,7 @@
 
 const api = require('../../utils/api');
 const sound = require('../../utils/soundManager');
+const bgmCharts = require('../../utils/bgmCharts');
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -72,6 +73,9 @@ Page({
     showMore: false,
     showTable: false,
     showDone: false,
+    showExitModal: false,
+    exitDoneCount: 0,
+    exitQualCount: 0,
     days: [],
     finalSets: 0,
     finalRate: 0,
@@ -170,6 +174,11 @@ Page({
     this._rmJudgeKind = '';
     this._rmJudgeTimer = 0;
     this._rmHoldTick = 0;
+    this._rmLastBeatNode = -1;
+    this._audioClockSec = 0;
+    this._lastRawBgmT = -1;
+    this._rmBassSmooth = 0;
+    this._rmBandsSmooth = [0, 0, 0, 0, 0, 0, 0, 0];
     this._rmComboPop = 0;
     this._rmImgs = {};
     this._judgeText = '';
@@ -234,16 +243,16 @@ Page({
     const list = [];
     let t = 3.0;
     // Step 1: 3s Resting Baseline Measurement (just like the mini-games!)
-    list.push({ type: 'cal_rest_base', repIdx: 0, start: 0, end: t, dur: t, label: '基线测试 1/2 · 保持完全放松', sub: '正在采集您的静息肌电底噪，请勿发力', color: '#0284c7', active: false, fromDeg: 0, toDeg: 0 });
+    list.push({ type: 'cal_rest_base', repIdx: 0, start: 0, end: t, dur: t, label: '保持完全放松', sub: '采集静息基线，请勿发力', color: '#0284c7', active: false, fromDeg: 0, toDeg: 0 });
     // Step 2: 3 Comfortable Plantarflexion Reps to measure personal active force peak
     for (let i = 1; i <= this._calReps; i++) {
-      list.push({ type: 'cal_ramp', repIdx: i, start: t, end: t + p.ramp, dur: p.ramp, label: `基线测试 2/2 · 舒适下压 (${i}/${this._calReps})`, sub: '按自己舒适的力度慢慢下压脚尖', color: '#0ea5e9', active: true, fromDeg: 0, toDeg: -42 });
+      list.push({ type: 'cal_ramp', repIdx: i, start: t, end: t + p.ramp, dur: p.ramp, label: '舒适下压脚尖', sub: `基线校准 ${i} / ${this._calReps} · 按舒适力度慢压`, color: '#0ea5e9', active: true, fromDeg: 0, toDeg: -42 });
       t += p.ramp;
-      list.push({ type: 'cal_press', repIdx: i, start: t, end: t + 3.5, dur: 3.5, label: `基线测试 2/2 · 稳住采集 (${i}/${this._calReps})`, sub: '稳稳保持，正在记录个人发力基准', color: '#0284c7', active: true, fromDeg: -42, toDeg: -42 });
+      list.push({ type: 'cal_press', repIdx: i, start: t, end: t + 3.5, dur: 3.5, label: '稳稳保持', sub: `基线校准 ${i} / ${this._calReps} · 正在记录发力标准`, color: '#0284c7', active: true, fromDeg: -42, toDeg: -42 });
       t += 3.5;
-      list.push({ type: 'cal_back', repIdx: i, start: t, end: t + p.back, dur: p.back, label: '慢慢抬回中立位', sub: '控制脚尖平缓回位', color: '#38bdf8', active: false, fromDeg: -42, toDeg: 0 });
+      list.push({ type: 'cal_back', repIdx: i, start: t, end: t + p.back, dur: p.back, label: '缓慢回位', sub: '脚尖平缓抬回中立位', color: '#38bdf8', active: false, fromDeg: -42, toDeg: 0 });
       t += p.back;
-      list.push({ type: 'cal_rest', repIdx: i, start: t, end: t + 3.0, dur: 3.0, label: '小腿彻底放松', sub: '自然呼吸，准备下一次采样', color: '#94a3b8', active: false, fromDeg: 0, toDeg: 0 });
+      list.push({ type: 'cal_rest', repIdx: i, start: t, end: t + 3.0, dur: 3.0, label: '放松休息', sub: '小腿完全松弛，准备下一次', color: '#94a3b8', active: false, fromDeg: 0, toDeg: 0 });
       t += 3.0;
     }
     this._timeline = list;
@@ -253,18 +262,35 @@ Page({
   _buildFormalTimeline() {
     const { targetSets } = this.data;
     const p = this._paceDurations();
+    // In Beat (Rhythm Master) mode, snap every hold & relax duration to exact 4-beat musical bars!
+    let readyDur = p.ready;
+    let rampDur = p.ramp;
+    let holdDur = p.hold;
+    let backDur = p.back;
+    let restDur = p.rest;
+    if (this.data.mode === 'beat') {
+      const chart = bgmCharts[this._bgmKey] || bgmCharts.edm;
+      const barSec = (4 * 60) / (chart ? chart.bpm : 141.4);
+      readyDur = Math.max(2, Math.round(p.ready / barSec)) * barSec;
+      const activeTotal = Math.max(3, Math.round((p.ramp + p.hold) / barSec)) * barSec;
+      rampDur = Math.min(2.0, barSec);
+      holdDur = Math.max(barSec * 2, activeTotal - rampDur);
+      const relaxTotal = Math.max(2, Math.round((p.back + p.rest) / barSec)) * barSec;
+      backDur = Math.min(1.6, barSec * 0.8);
+      restDur = Math.max(barSec, relaxTotal - backDur);
+    }
     const list = [];
-    let t = p.ready;
+    let t = readyDur;
     list.push({ type: 'ready', repIdx: 0, start: 0, end: t, dur: t, label: '准备开始 · 轻松呼吸', sub: `合格区 ${this._rangeMinMv}–${this._rangeMaxMv} mV · 舒缓跟练`, color: '#10b981', active: false, fromDeg: 0, toDeg: 0 });
     for (let r = 1; r <= targetSets; r++) {
-      list.push({ type: 'press_in', repIdx: r, start: t, end: t + p.ramp, dur: p.ramp, label: `第 ${r} 次 · 缓慢下压脚尖`, sub: '跟着青色示范虚影慢慢往下压', color: '#0ea5e9', active: true, fromDeg: 0, toDeg: -42 });
-      t += p.ramp;
-      list.push({ type: 'plantar', repIdx: r, start: t, end: t + p.hold, dur: p.hold, label: `第 ${r} 次 · 稳稳保持住`, sub: `保持在绿色合格区 ${this._rangeMinMv}–${this._rangeMaxMv} mV`, color: '#10b981', active: true, fromDeg: -42, toDeg: -42 });
-      t += p.hold;
-      list.push({ type: 'release_out', repIdx: r, start: t, end: t + p.back, dur: p.back, label: '缓慢回位', sub: '脚尖慢慢抬回中立位', color: '#38bdf8', active: false, fromDeg: -42, toDeg: 0 });
-      t += p.back;
-      list.push({ type: 'rest', repIdx: r, start: t, end: t + p.rest, dur: p.rest, label: '小腿彻底放松', sub: '完全卸力，深呼吸休息', color: '#94a3b8', active: false, fromDeg: 0, toDeg: 0 });
-      t += p.rest;
+      list.push({ type: 'press_in', repIdx: r, start: t, end: t + rampDur, dur: rampDur, label: '缓慢下压脚尖', sub: `第 ${r} 次 · 跟随青色示范慢慢下压`, color: '#0ea5e9', active: true, fromDeg: 0, toDeg: -42 });
+      t += rampDur;
+      list.push({ type: 'plantar', repIdx: r, start: t, end: t + holdDur, dur: holdDur, label: '稳稳保持', sub: `第 ${r} 次 · 保持在绿色合格区`, color: '#10b981', active: true, fromDeg: -42, toDeg: -42 });
+      t += holdDur;
+      list.push({ type: 'release_out', repIdx: r, start: t, end: t + backDur, dur: backDur, label: '缓慢回位', sub: '脚尖慢慢抬回中立位', color: '#38bdf8', active: false, fromDeg: -42, toDeg: 0 });
+      t += backDur;
+      list.push({ type: 'rest', repIdx: r, start: t, end: t + restDur, dur: restDur, label: '放松休息', sub: '小腿彻底放松，自然呼吸', color: '#94a3b8', active: false, fromDeg: 0, toDeg: 0 });
+      t += restDur;
     }
     this._timeline = list;
     this._totalDurSec = t;
@@ -607,35 +633,77 @@ Page({
     const liveFootDeg = -42 * effortNorm;
     this._footAngleDeg += (liveFootDeg - this._footAngleDeg) * Math.min(1, dt * 10);
     this._judgeAlpha = Math.max(0, this._judgeAlpha - dt * 0.55);
-    this._rmHitFlash = Math.max(0, this._rmHitFlash - dt * 2.8);
-    this._rmShake = Math.max(0, this._rmShake - dt * 5.2);
-    this._rmRecoil = Math.max(0, this._rmRecoil - dt * 6.5);
+    this._rmHitFlash = Math.max(0, this._rmHitFlash - dt * 3.2);
+    this._rmShake = Math.max(0, this._rmShake - dt * 5.8);
+    this._rmRecoil = Math.max(0, this._rmRecoil - dt * 8.5);
     this._rmJudgeTimer = Math.max(0, this._rmJudgeTimer - dt * 1.15);
     this._rmComboPop = Math.max(0, this._rmComboPop - dt * 4.0);
+
+    // 60fps Smooth Audio Clock PLL + Real FFT Envelope Sampling (eliminates WeChat currentTime 250ms stutter!)
     if (!this.data.paused && this.data.mode === 'beat') {
+      const chart = bgmCharts[this._bgmKey] || bgmCharts.edm;
+      const loopDur = (chart && chart.dur) || 20.37;
+      this._audioClockSec = (this._audioClockSec + dt) % loopDur;
+      const rawBgmT = sound.getBgmTime ? sound.getBgmTime() : -1;
+      if (rawBgmT >= 0 && Math.abs(rawBgmT - this._lastRawBgmT) > 0.005) {
+        this._lastRawBgmT = rawBgmT;
+        let diff = rawBgmT - this._audioClockSec;
+        if (diff > loopDur * 0.5) diff -= loopDur;
+        if (diff < -loopDur * 0.5) diff += loopDur;
+        if (Math.abs(diff) > 0.35) {
+          this._audioClockSec = rawBgmT % loopDur;
+        } else if (Math.abs(diff) > 0.025) {
+          this._audioClockSec = (this._audioClockSec + diff * 0.25 + loopDur) % loopDur;
+        }
+      }
+      // Sample pre-extracted 20fps FFT kick + 8-band spectrum with linear interpolation
+      if (chart && chart.kick && chart.bands) {
+        const fPos = this._audioClockSec * chart.fps;
+        const i0 = Math.floor(fPos) % chart.frames;
+        const i1 = (i0 + 1) % chart.frames;
+        const frac = fPos - Math.floor(fPos);
+        const k0 = parseInt(chart.kick[i0], 16) / 15;
+        const k1 = parseInt(chart.kick[i1], 16) / 15;
+        const kNow = k0 + (k1 - k0) * frac;
+        // Fast attack (20ms), smooth exponential decay (~180ms) just like pro rhythm games!
+        if (kNow > this._rmBassSmooth) {
+          this._rmBassSmooth += (kNow - this._rmBassSmooth) * 0.68;
+        } else {
+          this._rmBassSmooth *= Math.exp(-dt * 9.5);
+        }
+        for (let b = 0; b < 8; b++) {
+          const v0 = parseInt(chart.bands[i0 * 8 + b], 16) / 15;
+          const v1 = parseInt(chart.bands[i1 * 8 + b], 16) / 15;
+          const vNow = v0 + (v1 - v0) * frac;
+          const prevB = this._rmBandsSmooth[b] || 0;
+          this._rmBandsSmooth[b] = vNow > prevB ? (prevB + (vNow - prevB) * 0.62) : (prevB * Math.exp(-dt * 8.0));
+        }
+      }
+
+      const beatSec = 60 / ((chart && chart.bpm) || 141.4);
       const pressNowLoop = (phase.active && inRange && !overRed) || this.data.simHolding;
       if (pressNowLoop && !this._rmWasPressing) {
-        // Fresh hit impact: camera shake + receptor recoil + shockwave ring + crisp key-sound + heavy haptic!
+        // Fresh hit impact on note head: crisp receptor recoil + shockwave + key-sound + heavy haptic
         this._rmShake = Math.max(this._rmShake, 0.85);
         this._rmRecoil = 1.0;
         this._rmHitFlash = 1.0;
-        this._rmShockwaves.push({ r: 14, maxR: 120, alpha: 1.0, color: '#38bdf8', width: 4.5 });
+        this._rmShockwaves.push({ r: 14, maxR: 115, alpha: 1.0, color: '#38bdf8', width: 4.2 });
         sound.playSfx('hit');
         wx.vibrateShort({ type: 'heavy', fail() {} });
       }
       this._rmWasPressing = pressNowLoop;
       if (phase.active && inRange && !overRed) {
-        this._rmHoldTick += dt;
-        if (this._rmHoldTick >= 0.32) {
-          this._rmHoldTick = 0;
+        // Trigger hold pulse STRICTLY on real 2-beat musical checkpoints (never an off-beat fixed timer!)
+        const beatNodeIdx = Math.floor(this._elapsedSec / (beatSec * 2));
+        if (beatNodeIdx !== this._rmLastBeatNode) {
+          this._rmLastBeatNode = beatNodeIdx;
           const mult = this._combo >= 3 ? 2 : 1;
           const tickPts = (120 + Math.min(200, this._combo * 20)) * mult;
           this._rmScore += tickPts;
           this._rmPopups.push({ text: `+${tickPts}`, y: 0, life: 0.9, color: mult > 1 ? '#fde047' : '#67e8f9' });
-          this._rmHitFlash = Math.max(this._rmHitFlash, 0.78);
-          this._rmShake = Math.max(this._rmShake, 0.38);
-          this._rmRecoil = Math.max(this._rmRecoil, 0.55);
-          this._rmShockwaves.push({ r: 12, maxR: 96, alpha: 0.85, color: '#fde047', width: 3.2 });
+          this._rmHitFlash = Math.max(this._rmHitFlash, 0.72);
+          this._rmRecoil = Math.max(this._rmRecoil, 0.65);
+          this._rmShockwaves.push({ r: 12, maxR: 92, alpha: 0.85, color: '#fde047', width: 3.0 });
           wx.vibrateShort({ type: 'light', fail() {} });
         }
       }
@@ -840,7 +908,7 @@ Page({
     const imgs = this._rmImgs || {};
     const nowSec = this._elapsedSec;
 
-    // 1. Concert Arena Backdrop + Song-Specific Neon Theme + REAL Audio-Clock BPM Sync!
+    // 1. Layered Concert Stage Backdrop: ONLY background zooms smoothly with REAL FFT Kick (Highway stays 100% rock-steady!)
     const themeMap = {
       edm:    { bpm: 141.4, c1: '#22d3ee', c2: '#a855f7', c3: '#fde047', rgb1: '34,211,238',  rgb2: '168,85,247' },
       arcade: { bpm: 140.9, c1: '#f43f5e', c2: '#38bdf8', c3: '#facc15', rgb1: '244,63,94',   rgb2: '56,189,248' },
@@ -849,47 +917,40 @@ Page({
     };
     const th = themeMap[this._bgmKey] || themeMap.edm;
     const bpm = th.bpm;
-    const bgmT = sound.getBgmTime ? sound.getBgmTime() : -1;
-    const musicSec = bgmT >= 0 ? bgmT : nowSec;
+    const musicSec = this._audioClockSec || nowSec;
     const isFever = this._combo >= 3;
-    const beatPhase = (musicSec * (bpm / 60)) % 1;
-    const bassPulse = Math.pow(Math.max(0, 1 - beatPhase * 2.8), 2);
+    const bassPulse = this._rmBassSmooth || 0; // REAL FFT low-bass kick punch (0..1)!
     const pressingNow = (phase.active && inRange && !overRed) || this.data.simHolding || this._rmHitFlash > 0.15;
-    const shakeAmp = (this._rmShake * 5.0) + (pressingNow ? 1.4 : 0) + (overRed ? 3.5 : 0);
-    const sx = shakeAmp > 0.1 ? (Math.sin(nowSec * 95) * shakeAmp) : 0;
-    const sy = shakeAmp > 0.1 ? (Math.cos(nowSec * 112) * shakeAmp * 0.85) : 0;
 
     ctx.fillStyle = '#060919';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.save();
-    ctx.translate(sx, sy);
+    // Layer 1 (Background ONLY): crisp Rhythm-Master Zoom Punch on real Kick drums (zero jitter!)
     if (imgs.bg) {
-      const bgScale = 1 + bassPulse * 0.024 + this._rmShake * 0.015;
+      const bgScale = 1 + bassPulse * 0.036 + this._rmShake * 0.012;
       const bw = w * bgScale;
       const bh = h * bgScale;
       ctx.save();
-      ctx.globalAlpha = 0.82 + bassPulse * 0.16;
+      ctx.globalAlpha = 0.78 + bassPulse * 0.22;
       ctx.drawImage(imgs.bg, (w - bw) / 2, (h - bh) / 2, bw, bh);
       ctx.restore();
     }
-    // Bass-reactive neon edge glow waves (stronger in FEVER x2)
-    if (bassPulse > 0.04 || pressingNow || isFever) {
-      const edgeA = Math.min(0.52, bassPulse * 0.28 + (pressingNow ? 0.16 : 0) + (isFever ? 0.12 : 0));
-      const lEdge = ctx.createLinearGradient(0, 0, w * 0.26, 0);
-      lEdge.addColorStop(0, overRed ? `rgba(239,68,68,${edgeA + 0.15})` : `rgba(${th.rgb1},${edgeA})`);
+    // Smooth FFT Kick-driven side stage spotlights (breathes cleanly with real drums, no harsh strobe)
+    if (bassPulse > 0.08 || overRed) {
+      const edgeA = Math.min(0.42, bassPulse * 0.34 + (isFever ? 0.08 : 0));
+      const lEdge = ctx.createLinearGradient(0, 0, w * 0.25, 0);
+      lEdge.addColorStop(0, overRed ? 'rgba(239,68,68,0.45)' : `rgba(${th.rgb1},${edgeA})`);
       lEdge.addColorStop(1, `rgba(${th.rgb1},0)`);
       ctx.fillStyle = lEdge;
-      ctx.fillRect(0, 0, w * 0.26, h);
-      const rEdge = ctx.createLinearGradient(w, 0, w * 0.74, 0);
-      rEdge.addColorStop(0, overRed ? `rgba(239,68,68,${edgeA + 0.15})` : `rgba(${th.rgb2},${edgeA})`);
+      ctx.fillRect(0, 0, w * 0.25, h);
+      const rEdge = ctx.createLinearGradient(w, 0, w * 0.75, 0);
+      rEdge.addColorStop(0, overRed ? 'rgba(239,68,68,0.45)' : `rgba(${th.rgb2},${edgeA})`);
       rEdge.addColorStop(1, `rgba(${th.rgb2},0)`);
       ctx.fillStyle = rEdge;
-      ctx.fillRect(w * 0.74, 0, w * 0.26, h);
+      ctx.fillRect(w * 0.75, 0, w * 0.25, h);
     }
 
-    // 2. Single-Foot Focused 3D Perspective Highway (Zero multi-lane confusion!)
-    // Golden rule: EVERY note on the track = a real foot press. Clean empty track = relax!
+    // 2. Rock-Steady Single-Foot 3D Perspective Highway + Real 16-Bar FFT Equalizer
     const dockH = Math.min(96, Math.max(76, h * 0.17));
     const topY = 26;
     const judgeY = h - dockH - 22;
@@ -898,17 +959,18 @@ Page({
     const botW = w * 0.72;
     const cx = w / 2;
 
-    // Live 16-bar neon audio equalizer dancing above the horizon vanishing point
+    // Real 16-bar FFT audio equalizer (mirrored 8 true frequency bands from bgmCharts.js!)
     const eqBars = 16;
     const eqTotalW = topW * 1.9;
     const eqStartX = cx - eqTotalW / 2;
     const eqStep = eqTotalW / eqBars;
+    const bands = this._rmBandsSmooth || [0, 0, 0, 0, 0, 0, 0, 0];
     for (let b = 0; b < eqBars; b++) {
-      const sym = 1 - Math.abs((b + 0.5) / eqBars - 0.5) * 1.5;
-      const wave = 0.28 + 0.72 * Math.abs(Math.sin(musicSec * (bpm / 16) + b * 0.65));
-      const bh = Math.max(3, (12 + bassPulse * 14 + (pressingNow ? 8 : 0)) * sym * wave);
-      ctx.fillStyle = b < eqBars / 2 ? th.c1 : th.c2;
-      ctx.globalAlpha = 0.82;
+      const bandIdx = b < 8 ? (7 - b) : (b - 8);
+      const amp = bands[bandIdx] || 0;
+      const bh = Math.max(3, 3 + amp * 24);
+      ctx.fillStyle = b < 8 ? th.c1 : th.c2;
+      ctx.globalAlpha = 0.45 + amp * 0.55;
       drawRoundedRect(ctx, eqStartX + b * eqStep + 1, topY - bh - 2, Math.max(2, eqStep - 3), bh, 2);
       ctx.fill();
     }
@@ -1125,8 +1187,8 @@ Page({
       ctx.restore();
     }
 
-    // 4. Single-Foot Glowing Judgment Line & Unified Foot-Pedal Receptor Pad
-    const recoilY = this._rmRecoil * 5.5;
+    // 4. Single-Foot Glowing Judgment Line & Unified Foot-Pedal Receptor Pad (subtle 3.5px recoil!)
+    const recoilY = this._rmRecoil * 3.5;
     const jGrad = ctx.createLinearGradient(cx - botW / 2, 0, cx + botW / 2, 0);
     jGrad.addColorStop(0, `rgba(${th.rgb1}, 0.25)`);
     jGrad.addColorStop(0.25, th.c1);
@@ -1291,8 +1353,6 @@ Page({
       ctx.restore();
     }
 
-    ctx.restore(); // End camera-shake transform (keep bottom rehab dock crisp & steady!)
-
     // 7. Compact Bottom Rehab Dock: Mini 3D Bare Foot + Live sEMG Target Zone Meter
     const dockY = h - dockH;
     drawRoundedRect(ctx, 12, dockY + 2, w - 24, dockH - 8, 16);
@@ -1355,24 +1415,25 @@ Page({
   },
 
   _drawKeep() {
-    // Pure Apple minimalism: dead-center 3D bare foot + soft studio shadow, zero clutter!
+    // Pure Apple minimalism: optically dead-center 3D bare foot (compensating sprite x-centroid at 61.5/180!)
     const ctx = this._ctx;
     const w = this._cw;
     const h = this._ch;
     const isRight = this.data.foot === 'right';
     ctx.clearRect(0, 0, w, h);
 
-    const footSize = Math.min(w * 0.76, h * 0.82, 300);
-    const footX = (w - footSize) / 2;
+    const footSize = Math.min(w * 0.76, h * 0.80, 300);
+    const opticalShift = (isRight ? -0.155 : 0.155) * footSize;
+    const footX = (w - footSize) / 2 + opticalShift;
     const footY = (h - footSize) / 2;
 
-    // Subtle Apple ground shadow directly centered under foot
+    // Subtle Apple ground shadow optically centered right under the foot
     ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
     ctx.beginPath();
-    ctx.ellipse(w / 2, footY + footSize * 0.88, footSize * 0.28, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(w / 2, footY + footSize * 0.88, footSize * 0.27, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Translucent guide foot + live sEMG bare foot (100% centered)
+    // Translucent guide foot + live sEMG bare foot (100% optically centered!)
     this._drawBareFootPose(ctx, this._footSheets && this._footSheets.guide, this._guideAngleDeg, footX, footY, footSize, isRight, 0.34);
     this._drawBareFootPose(ctx, this._footSheets && this._footSheets.skin, this._footAngleDeg, footX, footY, footSize, isRight, 1.0);
   },
@@ -1412,6 +1473,10 @@ Page({
     wx.showToast({ title: next ? '教练语音已开启' : '教练语音已静音', icon: 'none' });
   },
   togglePause() {
+    if (this.data.mode === 'beat' && !this.data.paused) {
+      this.onBack();
+      return;
+    }
     const p = !this.data.paused;
     this.setData({ paused: p });
     if (p) sound.pauseBgm(); else sound.startBgm(this._bgmKey);
@@ -1422,7 +1487,39 @@ Page({
   openTable() { this._loadCheckin(); this.setData({ showTable: true }); },
   closeTable() { this.setData({ showTable: false }); },
   closeDone() { this.setData({ showDone: false }); },
-  onBack() { this._finish(true); },
+  onBack() {
+    this._wasPausedBeforeExit = this.data.paused;
+    if (!this.data.paused) {
+      this.setData({ paused: true });
+      sound.pauseBgm();
+    }
+    this.setData({
+      showExitModal: true,
+      exitDoneCount: this._stage === 'training' ? (this._completedReps || 0) : 0,
+      exitQualCount: this._stage === 'training' ? (this._qualifiedReps || 0) : 0,
+    });
+  },
+  onExitContinue() {
+    const resume = !this._wasPausedBeforeExit;
+    this.setData({ showExitModal: false, paused: !resume });
+    if (resume) sound.startBgm(this._bgmKey);
+  },
+  onExitRestart() {
+    this.setData({ showExitModal: false });
+    this.restartSession();
+    sound.startBgm(this._bgmKey);
+  },
+  async onExitConfirm() {
+    this.setData({ showExitModal: false });
+    const done = this._stage === 'training' ? (this._completedReps || 0) : 0;
+    if (done === 0) {
+      this._stopLoop();
+      sound.stopBgm();
+      this.goHome();
+      return;
+    }
+    await this._finish(true);
+  },
   onFinishTap() { this._finish(false); },
   goHome() { wx.navigateBack({ fail() { wx.reLaunch({ url: '/pages/index/index' }); } }); },
   restartSession() {

@@ -8,7 +8,7 @@
     <view class="ed-top-pills" style="height: {{ menuHeightPx }}px;">
       <view class="ed-top-ck" data-mode="checkin" bindtap="setAnkleLobbyMode">
         <text>打卡 </text>
-        <text class="ed-ck-num">{{ ankleDoneCount || 0 }}/4</text>
+        <text class="ed-ck-num">{{ ankleDoneCount || 0 }}/{{ ankleTotalSlots || 4 }}</text>
       </view>
       <view class="ed-ble-pill {{ connected ? 'is-on' : (autoReconnecting ? 'is-reconn' : '') }}" bindtap="openBleSheet">
         <view class="ed-dot {{ autoReconnecting && !connected ? 'is-reconn' : '' }}" wx:if="{{ !(connected && mode === 'ble') }}"></view>
@@ -279,15 +279,15 @@
     </view>
 
     <view class="ed-ck-card">
-      <view class="ed-ck-ring" style="background: conic-gradient(#10b981 {{ (ankleDoneCount || 0) * 25 }}%, #e2e8f0 0);">
+      <view class="ed-ck-ring" style="background: conic-gradient(#10b981 {{ ankleRingPct || 0 }}%, #e2e8f0 0);">
         <view class="ed-ck-inner">
-          <text class="ed-ck-big">{{ ankleDoneCount || 0 }}/4</text>
+          <text class="ed-ck-big">{{ ankleDoneCount || 0 }}/{{ ankleTotalSlots || 4 }}</text>
           <text class="ed-ck-lbl">今日时段</text>
         </view>
       </view>
       <view class="ed-ck-right">
         <view class="ed-ck-title">今日打卡进度</view>
-        <view class="ed-ck-sub">{{ ankleTodayReps > 0 ? ('今日已累计完成 ' + ankleTodayReps + ' 次脚尖下压') : '每日 4 个时段，规律完成更有效' }}</view>
+        <view class="ed-ck-sub">{{ ankleTodayReps > 0 ? ('今日已累计完成 ' + ankleTodayReps + ' 次脚尖下压') : ('每日 ' + (ankleTotalSlots || 4) + ' 个时段，规律完成更有效') }}</view>
         <view class="ed-ck-slots">
           <view class="ed-ck-slot {{ item.status === 'done' ? 'is-done' : (item.status === 'partial' ? 'is-part' : (item.key === ankleCurSlot ? 'is-now' : '')) }}" wx:for="{{ ankleTodaySlots }}" wx:key="key">
             <text class="ecs-t">{{ item.label }}</text>
@@ -302,14 +302,11 @@
       <text class="ed-sec-sub">自动同步云端</text>
     </view>
     <view class="ed-tbl-card">
-      <view class="ed-tbl-row is-head">
+      <view class="ed-tbl-row is-head" style="grid-template-columns: 1.3fr repeat({{ ankleTotalSlots || 4 }}, 1fr);">
         <text class="etc-d">日期</text>
-        <text class="etc-c">早9点</text>
-        <text class="etc-c">午13点</text>
-        <text class="etc-c">下午17点</text>
-        <text class="etc-c">晚21点</text>
+        <text class="etc-c" wx:for="{{ ankleTodaySlots }}" wx:key="key">{{ item.label }}</text>
       </view>
-      <view class="ed-tbl-row {{ item.isToday ? 'is-today' : '' }}" wx:for="{{ ankleDays }}" wx:key="date">
+      <view class="ed-tbl-row {{ item.isToday ? 'is-today' : '' }}" style="grid-template-columns: 1.3fr repeat({{ ankleTotalSlots || 4 }}, 1fr);" wx:for="{{ ankleDays }}" wx:key="date">
         <text class="etc-d">{{ item.shortLabel }}</text>
         <text class="etc-c {{ s.status === 'done' ? 'is-done' : (s.status === 'partial' ? 'is-part' : '') }}" wx:for="{{ item.slots }}" wx:for-item="s" wx:key="key">{{ s.status === 'done' ? ('✓' + s.sets) : (s.sets > 0 ? s.sets : '—') }}</text>
       </view>

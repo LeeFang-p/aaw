@@ -97,6 +97,8 @@ Page({
     ankleFoot: 'left',
     ankleCurSlot: 'morning',
     ankleDoneCount: 0,
+    ankleTotalSlots: 4,
+    ankleRingPct: 0,
     ankleTodayReps: 0,
     ankleDays: [],
     anklePosture: 'lying',
@@ -1198,11 +1200,15 @@ Page({
         shortLabel: d.date === todayDate ? `第${i + 1}天·今` : `第${i + 1}天`,
         slots: d.slots || [],
       }));
+      const totalSlots = Math.max(1, Number(res.today.totalSlots || slots.length || 4));
+      const doneCount = Number(res.today.doneCount || 0);
       this.setData({
         ankleFoot: (res.settings && res.settings.foot) || this.data.ankleFoot || 'left',
-        ankleCurSlot: res.currentSlot || 'morning',
+        ankleCurSlot: res.currentSlot || (slots[0] && slots[0].key) || 'morning',
         ankleTodaySlots: slots,
-        ankleDoneCount: Number(res.today.doneCount || 0),
+        ankleDoneCount: doneCount,
+        ankleTotalSlots: totalSlots,
+        ankleRingPct: Math.min(100, Math.round((doneCount / totalSlots) * 100)),
         ankleTodayReps: totalReps,
         ankleDays: days,
       });

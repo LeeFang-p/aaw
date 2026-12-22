@@ -4,4 +4,5 @@ Thumbs.db
 *.log
 .env
 .env.*
+!.env.example
 _render_lottie_tmp.html

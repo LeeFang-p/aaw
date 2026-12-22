@@ -39,16 +39,14 @@
 
     <!-- 绝对居中的 3D 裸足，四周零干扰 -->
     <view class="ap-stage">
-      <canvas id="ankleCanvas" type="2d" class="ank-canvas"></canvas>
+      <canvas id="ankleCanvas" type="2d" class="ank-canvas {{ (showExitModal || showDone || showMore || showTable) ? 'is-offscreen' : '' }}"></canvas>
       <view class="ank-judge-pill" wx:if="{{ judgeText }}" style="background: {{ judgeColor }};">{{ judgeText }}</view>
     </view>
 
-    <!-- 底部居中 Apple 排版：大动作词 + 倒计时 + 极细力度条 -->
+    <!-- 底部居中 Apple 精致排版：轻盈倒计时 + 短动作词 + 极细力度条 -->
     <view class="ap-footer">
-      <view class="ap-title-row">
-        <text class="ap-title {{ overRedline ? 'is-red' : '' }}">{{ phaseLabel }}</text>
-        <text class="ap-sec {{ overRedline ? 'is-red' : (inRangeNow ? 'is-ok' : '') }}">{{ remSecText }}s</text>
-      </view>
+      <text class="ap-sec {{ overRedline ? 'is-red' : (inRangeNow ? 'is-ok' : '') }}">{{ remSecText }}s</text>
+      <text class="ap-title {{ overRedline ? 'is-red' : '' }}">{{ phaseLabel }}</text>
       <text class="ap-sub {{ overRedline ? 'is-red' : (inRangeNow ? 'is-ok' : '') }}">{{ meterHintText }}</text>
 
       <view class="ap-meter">
@@ -96,7 +94,7 @@
       bindtouchend="onHoldEnd"
       bindtouchcancel="onHoldEnd"
     >
-      <canvas id="ankleCanvas" type="2d" class="ank-canvas"></canvas>
+      <canvas id="ankleCanvas" type="2d" class="ank-canvas {{ (showExitModal || showDone || showMore || showTable) ? 'is-offscreen' : '' }}"></canvas>
     </view>
   </view>
 
@@ -176,10 +174,7 @@
       </view>
       <view class="ank-tbl-head">
         <text class="th c-day">日期</text>
-        <text class="th">早9点</text>
-        <text class="th">午13点</text>
-        <text class="th">下午17</text>
-        <text class="th">晚21点</text>
+        <text class="th" wx:for="{{ (days && days[0] && days[0].slots) || [] }}" wx:key="key">{{ item.label }}</text>
       </view>
       <scroll-view scroll-y class="ank-tbl-body">
         <view class="ank-tbl-row {{ item.isToday ? 'is-today' : '' }}" wx:for="{{ days }}" wx:key="date">
@@ -191,7 +186,7 @@
   </view>
 
   <!-- 完成结算弹层：节奏模式弹出 1:1《节奏大师》炫酷结算大殿；跟练模式保持 Keep 极简卡 -->
-  <view class="ank-modal" wx:if="{{ showDone }}">
+  <view class="ank-modal {{ mode === 'beat' ? 'is-center' : '' }}" wx:if="{{ showDone }}">
     <view class="ank-mask" bindtap="closeDone"></view>
 
     <!-- 1:1 节奏大师炫酷战绩结算大殿 -->
@@ -243,6 +238,48 @@
         <view class="ank-act-pri" bindtap="restartSession">再来一组</view>
         <view class="ank-act-sec" bindtap="goHome">返回首页</view>
       </view>
+    </view>
+  </view>
+
+  <!-- 退出确认弹窗：节奏模式为《节奏大师》三键暂停面板；跟练模式为 Apple iOS 极简确认框 -->
+  <view class="ank-modal is-center" wx:if="{{ showExitModal }}">
+    <view class="ank-mask" bindtap="onExitContinue"></view>
+
+    <!-- 节奏大师暂停/退出弹窗 -->
+    <view class="rm-exit-card" wx:if="{{ mode === 'beat' }}">
+      <view class="rm-exit-tag">PAUSED · 演奏暂停</view>
+      <text class="rm-exit-title">确定要退出本局演奏吗？</text>
+      <view class="rm-exit-stats">
+        <view class="rm-ex-item">
+          <text class="rm-ex-k">进度</text>
+          <text class="rm-ex-v">{{ exitDoneCount }}/{{ targetSets }}</text>
+        </view>
+        <view class="rm-ex-div"></view>
+        <view class="rm-ex-item">
+          <text class="rm-ex-k">当前得分</text>
+          <text class="rm-ex-v is-gold">{{ rmScoreText }}</text>
+        </view>
+        <view class="rm-ex-div"></view>
+        <view class="rm-ex-item">
+          <text class="rm-ex-k">合格次数</text>
+          <text class="rm-ex-v is-cyan">{{ exitQualCount }}</text>
+        </view>
+      </view>
+      <view class="rm-exit-btns">
+        <view class="rm-ex-pri" bindtap="onExitContinue">▶ 继续演奏</view>
+        <view class="rm-ex-row">
+          <view class="rm-ex-sec" bindtap="onExitRestart">↻ 重新开始</view>
+          <view class="rm-ex-quit" bindtap="onExitConfirm">{{ exitDoneCount > 0 ? '保存并退出' : '直接退出' }}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Apple iOS 极简退出确认框 -->
+    <view class="ap-exit-card" wx:else>
+      <text class="ap-exit-title">结束本次训练？</text>
+      <text class="ap-exit-desc">{{ exitDoneCount > 0 ? ('已完成 ' + exitDoneCount + ' / ' + targetSets + ' 次（合格 ' + exitQualCount + ' 次），退出后将自动保存记录。') : '当前尚未完成有效训练，退出后不会记录本次进度。' }}</text>
+      <view class="ap-exit-pri" bindtap="onExitContinue">继续训练</view>
+      <view class="ap-exit-quit" bindtap="onExitConfirm">{{ exitDoneCount > 0 ? '保存并退出' : '直接退出' }}</view>
     </view>
   </view>
 </view>

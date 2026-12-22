@@ -151,6 +151,38 @@ const DEFAULT_GAME_PARAMS = {
   sliceBombRate: 16,
 };
 
+const DEFAULT_CHECKIN_SLOTS = [9, 13, 17, 21];
+
+const LEGACY_SLOT_KEYS = {
+  9: 'morning',
+  13: 'noon',
+  17: 'afternoon',
+  21: 'evening',
+};
+
+function sanitizeCheckinSlots(raw, fallback = DEFAULT_CHECKIN_SLOTS) {
+  const src = Array.isArray(raw) ? raw : fallback;
+  const set = new Set();
+  for (const item of src) {
+    const rawHour = typeof item === 'object' && item !== null ? item.hour : item;
+    const h = Number(rawHour);
+    if (Number.isFinite(h)) {
+      set.add(Math.max(0, Math.min(23, Math.round(h))));
+    }
+  }
+  const sorted = Array.from(set).sort((a, b) => a - b).slice(0, 6);
+  return sorted.length ? sorted : [...DEFAULT_CHECKIN_SLOTS];
+}
+
+function buildCheckinSlotDefs(hours) {
+  const list = sanitizeCheckinSlots(hours);
+  return list.map((h) => ({
+    key: LEGACY_SLOT_KEYS[h] || ('h' + String(h).padStart(2, '0')),
+    label: String(h).padStart(2, '0') + ':00',
+    hour: h,
+  }));
+}
+
 const DEFAULT_CONFIG = {
   patientId: 'default',
   deviceId: 'default',
@@ -173,6 +205,7 @@ const DEFAULT_CONFIG = {
   relaxBoundPct: 30,
   rampGraceMs: 500,
   inactiveWarnDays: 2,
+  checkinSlots: [...DEFAULT_CHECKIN_SLOTS],
   maxDisplayMv: 350,
   workSec: 5,
   restSec: 5,
@@ -612,6 +645,10 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
     enabledGames,
     gameParams,
     perGame,
+    checkinSlots: sanitizeCheckinSlots(
+      input.checkinSlots !== undefined ? input.checkinSlots : existing.checkinSlots,
+      DEFAULT_CHECKIN_SLOTS
+    ),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -1661,26 +1698,40 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, rank: { ...st, tier } });
     }
 
-    // =================== Single-Foot Ankle Pump 7-Day × 4-Slot Check-in API ===================
-    const ANKLE_SLOTS = [
-      { key: 'morning', label: '早 9 点', hour: 9 },
-      { key: 'noon', label: '午 13 点', hour: 13 },
-      { key: 'afternoon', label: '下午 17 点', hour: 17 },
-      { key: 'evening', label: '晚上 21 点', hour: 21 },
-    ];
+    // =================== Single-Foot Ankle 7-Day × Configurable-Slot Check-in API ===================
+    const getConfiguredSlots = (store, pid) => {
+      const cfgs = (store && store.configs) || {};
+      const patCfg = cfgs[pid] || {};
+      const defCfg = cfgs.default || {};
+      const hours = Array.isArray(patCfg.checkinSlots) && patCfg.checkinSlots.length
+        ? patCfg.checkinSlots
+        : (Array.isArray(defCfg.checkinSlots) && defCfg.checkinSlots.length ? defCfg.checkinSlots : DEFAULT_CHECKIN_SLOTS);
+      return buildCheckinSlotDefs(hours);
+    };
     const getCnNow = () => new Date(Date.now() + 8 * 3600 * 1000);
     const getCnDateKey = (offsetDays = 0) => {
       const d = new Date(Date.now() + (8 * 3600 + offsetDays * 86400) * 1000);
       return d.toISOString().slice(0, 10);
     };
-    const detectAnkleSlot = () => {
+    const detectAnkleSlot = (slotDefs) => {
+      const defs = Array.isArray(slotDefs) && slotDefs.length ? slotDefs : buildCheckinSlotDefs(DEFAULT_CHECKIN_SLOTS);
+      if (defs.length === 1) return defs[0].key;
       const h = getCnNow().getUTCHours() + getCnNow().getUTCMinutes() / 60;
-      if (h >= 5 && h < 11.5) return 'morning';
-      if (h >= 11.5 && h < 15.5) return 'noon';
-      if (h >= 15.5 && h < 19.5) return 'afternoon';
-      return 'evening';
+      let bestKey = defs[0].key;
+      let bestDist = Infinity;
+      for (const s of defs) {
+        const diff = Math.abs(h - s.hour);
+        const circDist = Math.min(diff, 24 - diff);
+        if (circDist < bestDist) {
+          bestDist = circDist;
+          bestKey = s.key;
+        }
+      }
+      return bestKey;
     };
     const buildAnklePayload = (store, pid) => {
+      const activeSlots = getConfiguredSlots(store, pid);
+      const totalSlots = activeSlots.length;
       const map = (store.ankleCheckins && store.ankleCheckins[pid]) || {};
       const settings = {
         foot: map.settings && map.settings.foot === 'right' ? 'right' : 'left',
@@ -1700,7 +1751,7 @@ const server = http.createServer(async (req, res) => {
       for (let i = 0; i < 7; i++) {
         const dk = new Date(baseMs + i * 86400000).toISOString().slice(0, 10);
         const rec = daysMap[dk] || {};
-        const slots = ANKLE_SLOTS.map((s) => {
+        const slots = activeSlots.map((s) => {
           const sr = rec[s.key] || {};
           const sets = Number(sr.sets || 0);
           const target = Number(sr.targetSets || settings.targetSets);
@@ -1708,6 +1759,7 @@ const server = http.createServer(async (req, res) => {
           return {
             key: s.key,
             label: s.label,
+            hour: s.hour,
             sets,
             targetSets: target,
             status,
@@ -1724,8 +1776,8 @@ const server = http.createServer(async (req, res) => {
           date: dk,
           isToday: dk === todayKey,
           doneCount,
-          totalSlots: 4,
-          dayStatus: doneCount === 4 ? 'done' : (anySets ? 'partial' : 'pending'),
+          totalSlots,
+          dayStatus: doneCount >= totalSlots ? 'done' : (anySets ? 'partial' : 'pending'),
           slots,
         });
       }
@@ -1733,7 +1785,8 @@ const server = http.createServer(async (req, res) => {
       return {
         patientId: pid,
         todayKey,
-        currentSlot: detectAnkleSlot(),
+        currentSlot: detectAnkleSlot(activeSlots),
+        checkinSlots: activeSlots.map((s) => s.hour),
         settings,
         today,
         days,
@@ -1777,7 +1830,8 @@ const server = http.createServer(async (req, res) => {
       const calcRate = body.qualifiedReps !== undefined && targetReps > 0
         ? Math.min(100, Math.round((qualifiedReps / targetReps) * 100))
         : Math.max(0, Math.min(100, Math.round(Number(body.complianceRate || 0))));
-      const slotKey = ANKLE_SLOTS.some((s) => s.key === body.slot) ? body.slot : detectAnkleSlot();
+      const activeSlots = getConfiguredSlots(store, pid);
+      const slotKey = activeSlots.some((s) => s.key === body.slot) ? body.slot : detectAnkleSlot(activeSlots);
       const todayKey = getCnDateKey(0);
       if (setsAdded > 0) {
         if (!userRec.days[todayKey]) userRec.days[todayKey] = {};
@@ -1936,20 +1990,22 @@ const server = http.createServer(async (req, res) => {
       const firstBaselineMv = withBase.length ? Math.round(Number(withBase[withBase.length - 1].baselineMv || withBase[withBase.length - 1].avgRmsMv) * 10) / 10 : 0;
       const baselineDelta = withBase.length >= 2 ? Math.round((latestBaselineMv - firstBaselineMv) * 10) / 10 : 0;
 
-      // Ankle 4-slot checkins in window
+      // Ankle configurable-slot checkins in window (compatible with historical slot keys after config changes)
+      const activeSlots = getConfiguredSlots(store, patient.id);
       const ankleRec = (store.ankleCheckins && store.ankleCheckins[patient.id]) || {};
       const ankleDaysMap = ankleRec.days || {};
       let checkinDoneSlots = 0;
-      let checkinExpectedSlots = Math.min(days, 7) * 4;
+      let checkinExpectedSlots = Math.min(days, 7) * activeSlots.length;
       for (let i = 0; i < Math.min(days, 7); i++) {
         const dk = getCnDateKey(-i);
         const dayObj = ankleDaysMap[dk] || {};
-        for (const sl of ANKLE_SLOTS) {
-          const sr = dayObj[sl.key];
-          if (sr && Number(sr.sets || 0) >= Number(sr.targetSets || 20)) {
-            checkinDoneSlots += 1;
+        let dayDone = 0;
+        for (const sr of Object.values(dayObj)) {
+          if (sr && typeof sr === 'object' && Number(sr.sets || 0) >= Number(sr.targetSets || 20)) {
+            dayDone += 1;
           }
         }
+        checkinDoneSlots += Math.min(activeSlots.length, dayDone);
       }
       const checkinRate = checkinExpectedSlots > 0 ? Math.round((checkinDoneSlots / checkinExpectedSlots) * 100) : 0;
 

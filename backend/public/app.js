@@ -1141,6 +1141,7 @@
         relaxBoundPct: 30,
         rampGraceMs: 500,
         inactiveWarnDays: 2,
+        checkinSlots: [9, 13, 17, 21],
         autoPauseOnDanger: false,
         alertAudio: true,
         alertVibrate: true,
@@ -1179,6 +1180,25 @@
         return { rest, safe, warn, danger, maxV };
       });
 
+      const newSlotHour = ref(10);
+      const hourOptions = Array.from({ length: 24 }, (_, i) => i);
+      function formatSlotHour(h) {
+        return `${String(Number(h) || 0).padStart(2, '0')}:00`;
+      }
+      function addCheckinSlot() {
+        const h = Math.max(0, Math.min(23, Math.round(Number(newSlotHour.value))));
+        if (!Array.isArray(configForm.checkinSlots)) configForm.checkinSlots = [9, 13, 17, 21];
+        if (configForm.checkinSlots.includes(h)) return;
+        if (configForm.checkinSlots.length >= 6) return ElMessage.warning('最多配置 6 个打卡时间点');
+        configForm.checkinSlots = [...configForm.checkinSlots, h].sort((a, b) => a - b);
+      }
+      function removeCheckinSlot(h) {
+        if (!Array.isArray(configForm.checkinSlots) || configForm.checkinSlots.length <= 1) {
+          return ElMessage.warning('至少保留 1 个打卡时间点');
+        }
+        configForm.checkinSlots = configForm.checkinSlots.filter((x) => x !== h);
+      }
+
       async function loadTargetConfig() {
         const res = await fetch(`/api/config?patientId=${encodeURIComponent(configTarget.value)}`).then((r) => r.json());
         if (!res.ok || !res.config) return;
@@ -1202,6 +1222,9 @@
           relaxBoundPct: Number(c.relaxBoundPct !== undefined ? c.relaxBoundPct : 30),
           rampGraceMs: Number(c.rampGraceMs !== undefined ? c.rampGraceMs : 500),
           inactiveWarnDays: Number(c.inactiveWarnDays !== undefined ? c.inactiveWarnDays : 2),
+          checkinSlots: Array.isArray(c.checkinSlots) && c.checkinSlots.length
+            ? [...c.checkinSlots].map((x) => Number(x)).filter((x) => Number.isFinite(x)).sort((a, b) => a - b)
+            : [9, 13, 17, 21],
           maxDisplayMv: Number(c.maxDisplayMv || 350),
           workSec: Number(c.workSec || 5),
           restSec: Number(c.restSec || 5),
@@ -1886,6 +1909,11 @@
         configUpdatedAt,
         configForm,
         configMoreOpen,
+        newSlotHour,
+        hourOptions,
+        formatSlotHour,
+        addCheckinSlot,
+        removeCheckinSlot,
         zonePercents,
         loadTargetConfig,
         applyPreset,

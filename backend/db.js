@@ -1,5 +1,33 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
+// Load optional .env / .env.local without overriding existing process.env
+(function loadEnvFiles() {
+  const candidates = [
+    path.join(__dirname, '.env.local'),
+    path.join(__dirname, '.env'),
+  ];
+  for (const file of candidates) {
+    if (!fs.existsSync(file)) continue;
+    try {
+      const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq <= 0) continue;
+        const key = trimmed.slice(0, eq).trim();
+        const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+        if (key && process.env[key] === undefined) {
+          process.env[key] = val;
+        }
+      }
+    } catch (_) {}
+  }
+})();
+
 let mysql = null;
 try {
   mysql = require('mysql2/promise');
@@ -135,6 +163,7 @@ async function loadStoreFromMysql() {
       enabledGames: eg,
       gameParams: gp.gameParams || gp,
       perGame: gp.perGame || undefined,
+      checkinSlots: Array.isArray(gp.checkinSlots) ? gp.checkinSlots : undefined,
       updatedAt: fromMysqlDt(r.updated_at),
     };
   }
@@ -346,6 +375,7 @@ async function persistStoreToMysql(store) {
         const gpPayload = {
           gameParams: c.gameParams || {},
           perGame: c.perGame || undefined,
+          checkinSlots: Array.isArray(c.checkinSlots) ? c.checkinSlots : undefined,
         };
         await conn.query(
           `INSERT INTO threshold_configs (
