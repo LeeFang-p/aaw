@@ -100,29 +100,31 @@ Page({
     ankleTodayReps: 0,
     ankleDays: [],
     anklePosture: 'lying',
-    ankleHoldSec: 4,
+    ankleHoldSec: 6,
     ankleVoiceOn: true,
     ankleBeatReps: 20,
     ankleBgmId: 'edm',
     ankleBeatSongs: [
-      { id: 'edm', name: '动感电音 · EDM', bpm: '128 BPM', desc: '节奏大师主打电音风', icon: '♪', grad: 'linear-gradient(135deg, #3b82f6, #6366f1)' },
-      { id: 'arcade', name: '疾风音游 · Arcade', bpm: '134 BPM', desc: '经典街机高能节拍', icon: '⚡', grad: 'linear-gradient(135deg, #ec4899, #8b5cf6)' },
-      { id: 'city', name: '都市合成 · City Synth', bpm: '116 BPM', desc: '轻快合成器律动', icon: '✦', grad: 'linear-gradient(135deg, #06b6d4, #0d9488)' },
-      { id: 'calm', name: '星海钢琴 · Celestial', bpm: '96 BPM', desc: '轻柔钢琴舒缓风', icon: '☾', grad: 'linear-gradient(135deg, #6366f1, #38bdf8)' },
+      { id: 'edm', name: '动感电音 · EDM', bpm: '141 BPM', stars: '★★★★☆', diff: '经典电音', desc: '免版税电音节拍 · 单脚踩点震动打击', icon: '♪', grad: 'linear-gradient(135deg, #22d3ee, #6366f1)' },
+      { id: 'arcade', name: '疾风音游 · Arcade', bpm: '141 BPM', stars: '★★★★★', diff: '高能街机', desc: '免版税街机燃曲 · 霓虹粉紫主题', icon: '⚡', grad: 'linear-gradient(135deg, #ec4899, #8b5cf6)' },
+      { id: 'city', name: '都市合成 · City Synth', bpm: '144 BPM', stars: '★★★☆☆', diff: '轻快律动', desc: '免版税合成器律动 · 赛博青绿主题', icon: '✦', grad: 'linear-gradient(135deg, #06b6d4, #10b981)' },
+      { id: 'calm', name: '星海钢琴 · Celestial', bpm: '130 BPM', stars: '★★☆☆☆', diff: '入门舒缓', desc: '免版税星海旋律 · 极光蓝舒缓跟拍', icon: '☾', grad: 'linear-gradient(135deg, #6366f1, #38bdf8)' },
     ],
-    ankleActiveSong: { id: 'edm', name: '动感电音 · EDM', bpm: '128 BPM', desc: '节奏大师主打电音风' },
+    ankleActiveSong: { id: 'edm', name: '动感电音 · EDM', bpm: '141 BPM', stars: '★★★★☆', diff: '经典电音', desc: '免版税电音节拍 · 单脚踩点震动打击', icon: '♪', grad: 'linear-gradient(135deg, #22d3ee, #6366f1)' },
+    bgmMuted: false,
+    showHomePrefs: false,
     showLegacyGames: false,
     anklePlans: [
-      { id: 'p10', title: '轻享热身组', reps: 10, est: '约1分钟', badge: '入门热身', desc: '适合初次体验或晨起唤醒', accent: '#0284c7', soft: '#f0f9ff', dark: '#0369a1' },
-      { id: 'p15', title: '标准训练组', reps: 15, est: '约1.5分钟', badge: '标准量', desc: '15 次标准组 · 轻松达标', accent: '#0d9488', soft: '#f0fdfa', dark: '#0f766e' },
-      { id: 'p20', title: '经典打卡组', reps: 20, est: '约2分钟', badge: '推荐主力', desc: '20 次/组 · 4 时段主力打卡', accent: '#10b981', soft: '#ecfdf5', dark: '#047857', featured: true },
-      { id: 'p30', title: '进阶耐力组', reps: 30, est: '约3分钟', badge: '高阶强化', desc: '30 次强化小腿泵血循环', accent: '#6366f1', soft: '#eef2ff', dark: '#4338ca' },
+      { id: 'p10', title: '轻享热身组', reps: 10, est: '约2.5分钟', badge: '入门热身', desc: '适合初次体验或晨起唤醒', accent: '#0284c7', soft: '#f0f9ff', dark: '#0369a1' },
+      { id: 'p15', title: '标准训练组', reps: 15, est: '约4分钟', badge: '标准量', desc: '15 次舒缓节拍 · 轻松达标', accent: '#0d9488', soft: '#f0fdfa', dark: '#0f766e' },
+      { id: 'p20', title: '经典打卡组', reps: 20, est: '约5分钟', badge: '推荐主力', desc: '20 次/组 · 4 时段主力打卡', accent: '#10b981', soft: '#ecfdf5', dark: '#047857', featured: true },
+      { id: 'p30', title: '进阶耐力组', reps: 30, est: '约8分钟', badge: '高阶强化', desc: '30 次强化小腿泵血循环', accent: '#6366f1', soft: '#eef2ff', dark: '#4338ca' },
     ],
     ankleCourses: [
-      { id: 'full_pump', name: '标准踝泵全套', tag: '经典推荐', icon: '↻', accent: '#14b8a6', accentSoft: '#f0fdfa', accentDark: '#0f766e', desc: '勾脚尖 30° → 放松 → 绷脚尖 50° → 放松 → 踝关节平缓环绕', patch: '贴胫骨前肌', defaultSets: 20, estMin: '约5分钟' },
+      { id: 'full_pump', name: '标准足踝训练全套', tag: '经典推荐', icon: '↻', accent: '#14b8a6', accentSoft: '#f0fdfa', accentDark: '#0f766e', desc: '勾脚尖 30° → 放松 → 绷脚尖 50° → 放松 → 踝关节平缓环绕', patch: '贴胫骨前肌', defaultSets: 20, estMin: '约5分钟' },
       { id: 'morning_wake', name: '晨起轻柔唤醒', tag: '早9点推荐', icon: '☀', accent: '#0284c7', accentSoft: '#f0f9ff', accentDark: '#0369a1', desc: '慢速舒缓勾脚与绷脚，低阻力激活下肢循环', patch: '轻柔阈值-15%', defaultSets: 15, estMin: '约3分钟' },
       { id: 'dorsi_focus', name: '胫骨前肌专项 · 勾脚强化', tag: '足背伸30°', icon: '↑', accent: '#06b6d4', accentSoft: '#ecfeff', accentDark: '#0e7490', desc: '短勾激活 2s + 稳控长勾 5s 双段递进，专攻足背伸耐力', patch: '贴小腿前外侧', defaultSets: 20, estMin: '约4分钟' },
-      { id: 'plantar_focus', name: '小腿三头肌专项 · 踩油门', tag: '足跖屈50°', icon: '↓', accent: '#f97316', accentSoft: '#fff7ed', accentDark: '#c2410c', desc: '轻踩 2s + 深踩保持 5s，强化小腿后侧泵血耐力', patch: '贴小腿后侧', defaultSets: 20, estMin: '约4分钟' },
+      { id: 'plantar_focus', name: '小腿三头肌专项 · 脚尖下压', tag: '足跖屈50°', icon: '↓', accent: '#f97316', accentSoft: '#fff7ed', accentDark: '#c2410c', desc: '轻压 2s + 深压保持 5s，强化小腿后侧泵血耐力', patch: '贴小腿后侧', defaultSets: 20, estMin: '约4分钟' },
       { id: 'tempo_hiit', name: '节拍快慢交替 · 反应进阶', tag: '节奏进阶', icon: '♪', accent: '#8b5cf6', accentSoft: '#f5f3ff', accentDark: '#6d28d9', desc: '快勾 1.5s + 快绷 1.5s + 长条稳控 4s 混合连击', patch: '快慢肌协同', defaultSets: 20, estMin: '约4分钟' },
       { id: 'night_relax', name: '睡前舒缓环绕 · 柔韧放松', tag: '晚21点推荐', icon: '☾', accent: '#6366f1', accentSoft: '#eef2ff', accentDark: '#4338ca', desc: '顺时针慢绕 + 逆时针慢绕 + 轻柔勾脚伸展', patch: '睡前柔韧放松', defaultSets: 12, estMin: '约3分钟' },
     ],
@@ -354,6 +356,9 @@ Page({
   onShow() {
     this._pageHidden = false;
     this._navigating = false;
+    if (this.data.ankleLobbyMode === 'beat' && !sound.isMuted()) {
+      sound.startBgm(this.data.ankleBgmId || 'edm');
+    }
     this._loadAnkleSummary();
     const profile = api.getLocalProfile();
     const previous = this.data.profile;
@@ -474,7 +479,6 @@ Page({
     this._qpSubmitting = true;
     wx.showLoading({ title: '正在保存档案...' });
     try {
-      const st = this.data.qpStages.find((x) => x.id === this.data.qpStageId) || this.data.qpStages[0];
       const muscle = this.data.qpMuscles[this.data.qpMuscleIdx] || '目标训练肌群';
       const res = await api.registerPatient({
         wxCode: this.data.qpWxCode || '',
@@ -482,8 +486,8 @@ Page({
         nickName: name,
         realName: name,
         muscle,
-        stage: (st && st.stage) || '标准耐力',
-        presetId: (st && (st.presetId || st.id)) || 'mid_endurance',
+        stage: '标准康复',
+        presetId: 'mid_endurance',
         agreedPrivacy: true,
       });
       wx.hideLoading();
@@ -511,6 +515,7 @@ Page({
 
   onHide() {
     this._pageHidden = true;
+    sound.stopBgm();
     if (this.data.devices.length) this.setData({ devices: [] });
     if (this.data.scanning) {
       this._resumeScan = true;
@@ -947,14 +952,19 @@ Page({
 
   _safeNavigate(url) {
     const now = Date.now();
-    if (this._navigating || now - (this._lastNavAt || 0) < 800) {
+    if (this._navigating || now - (this._lastNavAt || 0) < 600) {
       return;
     }
     this._navigating = true;
     this._lastNavAt = now;
-    sound.playSfx('tap');
+    clearTimeout(this._navResetTimer);
+    this._navResetTimer = setTimeout(() => { this._navigating = false; }, 1200);
+    try { sound.playSfx('tap'); } catch (e) {}
     wx.navigateTo({
       url,
+      complete: () => {
+        setTimeout(() => { this._navigating = false; }, 250);
+      },
       fail: (err) => {
         this._navigating = false;
         console.error('[navigateTo failed]', url, err);
@@ -1205,7 +1215,16 @@ Page({
       this.setData({ ankleFrontCard: c });
     } else {
       this.setData({ ankleLobbyMode: c });
+      if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'edm');
+      else sound.stopBgm();
     }
+  },
+
+  enterDeckMode(e) {
+    const c = e.currentTarget.dataset.card === 'beat' ? 'beat' : 'keep';
+    this.setData({ ankleFrontCard: c, ankleLobbyMode: c });
+    if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'edm');
+    else sound.stopBgm();
   },
 
   selectDeckCard(e) {
@@ -1221,6 +1240,11 @@ Page({
     const raw = e.currentTarget.dataset.mode;
     const m = ['hub', 'keep', 'beat', 'checkin'].includes(raw) ? raw : 'hub';
     this.setData({ ankleLobbyMode: m });
+    if (m === 'beat') {
+      sound.startBgm(this.data.ankleBgmId || 'edm');
+    } else {
+      sound.stopBgm();
+    }
     if (m === 'checkin' || m === 'hub') this._loadAnkleSummary();
   },
 
@@ -1241,8 +1265,8 @@ Page({
   },
 
   cycleAnkleHold() {
-    const choices = [3, 4, 5];
-    const idx = choices.indexOf(Number(this.data.ankleHoldSec || 4));
+    const choices = [4, 5, 6, 8];
+    const idx = choices.indexOf(Number(this.data.ankleHoldSec || 6));
     this.setData({ ankleHoldSec: choices[(idx + 1) % choices.length] });
   },
 
@@ -1259,6 +1283,15 @@ Page({
     const id = e.currentTarget.dataset.id || 'edm';
     const found = (this.data.ankleBeatSongs || []).find((s) => s.id === id) || this.data.ankleBeatSongs[0];
     this.setData({ ankleBgmId: id, ankleActiveSong: found });
+    sound.startBgm(id);
+  },
+
+  toggleLobbyBgm() {
+    const muted = sound.toggleMute();
+    this.setData({ bgmMuted: muted });
+    if (!muted && this.data.ankleLobbyMode === 'beat') {
+      sound.startBgm(this.data.ankleBgmId || 'edm');
+    }
   },
 
   launchAnkleSong(e) {
@@ -1276,6 +1309,9 @@ Page({
     const sets = ds.reps || ds.sets || 20;
     this._safeNavigate(`/pages/ankle/ankle?mode=${m}&foot=${this.data.ankleFoot}&sets=${sets}&hold=${this.data.ankleHoldSec || 4}&posture=${this.data.anklePosture || 'lying'}`);
   },
+
+  openHomePrefs() { this.setData({ showHomePrefs: true }); },
+  closeHomePrefs() { this.setData({ showHomePrefs: false }); },
 
   goProfile() {
     this._safeNavigate('/pages/profile/profile');

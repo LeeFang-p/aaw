@@ -32,11 +32,11 @@
   background: #b73311;
   color: #fff;
   font-size: 28rpx;
-  font-weight: 800;
+  font-weight: 600;
 }
 .power-title {
   font-size: 27rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #a1260d;
 }
 .power-warning.is-charging {
@@ -73,7 +73,7 @@
 .title {
   color: #17181c;
   font-size: 32rpx;
-  font-weight: 800;
+  font-weight: 600;
   margin: 3rpx 0;
 }
 .hint, .note {

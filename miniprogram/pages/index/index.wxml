@@ -62,35 +62,31 @@
     <view class="ed-deck-stage">
       <!-- Slide 1: 锻炼模式 -->
       <view class="ed-deck-card is-keep {{ ankleFrontCard === 'keep' ? 'is-front' : 'is-back' }}" data-card="keep" bindtap="onTapDeckCard">
-        <image class="ed-poster-img is-dim" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
-        <!-- 与 H5 完全一致的开源蹬踏小人循环动画（HTTPS 加载，零包体积占用） -->
-        <image class="ed-anim-char is-keep" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/leg_press_anim.gif" mode="aspectFit" />
+        <image class="ed-poster-img" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
         <view class="ed-top-glass" wx:if="{{ ankleFrontCard === 'keep' }}">
           <text class="etg-dot is-keep"></text>
-          <text>KEEP 跟练</text>5xianshi de buyizhi 
+          <text>舒缓跟练 · 3D 裸足</text>
         </view>
         <view class="ed-bot-grad is-keep" wx:if="{{ ankleFrontCard === 'keep' }}">
-          <text class="ed-eyebrow">WORKOUT MODE</text>
-          <text class="ed-sharp-title">锻炼模式</text>
-          <text class="ed-sharp-cap">动作节拍带练 · 自动记录合格率</text>
-          <view class="ed-white-btn">开始锻炼 ↗</view>
+          <text class="ed-eyebrow">FOOT REHAB</text>
+          <text class="ed-sharp-title">足踝跟练</text>
+          <text class="ed-sharp-cap">慢节拍语音引导 · 3D 实时同步</text>
+          <view class="ed-white-btn" hover-class="kp-cta-down" data-card="keep" catchtap="enterDeckMode">开始训练 ↗</view>
         </view>
       </view>
 
       <!-- Slide 2: 娱乐模式 -->
       <view class="ed-deck-card is-beat {{ ankleFrontCard === 'beat' ? 'is-front' : 'is-back' }}" data-card="beat" bindtap="onTapDeckCard">
-        <image class="ed-poster-img is-dim-beat" src="/assets/images/poster_beat.jpg" mode="aspectFill" />
-        <!-- 与 H5 完全一致的开源环形频谱循环动画 -->
-        <image class="ed-anim-char is-beat" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/music_circle_anim.gif" mode="aspectFit" />
+        <image class="ed-poster-img" src="/assets/images/poster_beat.jpg" mode="aspectFill" />
         <view class="ed-top-glass is-beat" wx:if="{{ ankleFrontCard === 'beat' }}">
           <text class="etg-dot is-beat"></text>
-          <text>RHYTHM 音游</text>
+          <text>律动音乐 · 节奏跟练</text>
         </view>
         <view class="ed-bot-grad is-beat" wx:if="{{ ankleFrontCard === 'beat' }}">
-          <text class="ed-eyebrow">RHYTHM GAME</text>
-          <text class="ed-sharp-title">娱乐模式</text>
-          <text class="ed-sharp-cap">跟随音乐律动 · 踩踏音符闯关</text>
-          <view class="ed-white-btn">开始游戏 ▷</view>
+          <text class="ed-eyebrow">RHYTHM MODE</text>
+          <text class="ed-sharp-title">节奏模式</text>
+          <text class="ed-sharp-cap">伴随舒缓音乐 · 轻松完成每日打卡</text>
+          <view class="ed-white-btn" hover-class="kp-cta-down" data-card="beat" catchtap="enterDeckMode">进入模式 ▷</view>
         </view>
       </view>
     </view>
@@ -102,116 +98,174 @@
     </view>
   </view>
 
-  <!-- ==================== SUB-PAGE 1: 锻炼模式 ==================== -->
-  <view wx:elif="{{ ankleLobbyMode === 'keep' }}" class="ed-tab-body">
-    <view class="ed-sub-nav">
-      <view class="ed-nav-btn" data-mode="hub" bindtap="setAnkleLobbyMode">‹ 返回</view>
-      <text class="ed-nav-title">锻炼模式</text>
-      <view class="ed-nav-btn" data-mode="beat" bindtap="setAnkleLobbyMode">娱乐 ♪</view>
+  <!-- ==================== SUB-PAGE 1: 锻炼模式（纯正 Apple iOS 原生风格） ==================== -->
+  <view wx:elif="{{ ankleLobbyMode === 'keep' }}" class="ap-keep-page">
+    <!-- iOS 原生导航栏 -->
+    <view class="ap-nav">
+      <view class="ap-nav-back" hover-class="kp-tap" data-mode="hub" bindtap="setAnkleLobbyMode">
+        <text class="ap-back-chev">‹</text>
+        <text>首页</text>
+      </view>
+      <text class="ap-nav-right" data-mode="beat" bindtap="setAnkleLobbyMode">娱乐模式</text>
     </view>
 
-    <view class="ed-sub-hero is-keep">
-      <image class="ed-poster-img is-dim" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
-      <image class="ed-anim-char is-keep is-sub" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/leg_press_anim.gif" mode="aspectFit" />
-      <view class="ed-sub-top">
-        <view class="ed-top-glass is-inline">
-          <text class="etg-dot is-keep"></text>
-          <text>KEEP 跟练</text>
-        </view>
-        <view class="ed-foot-seg">
-          <view class="ed-foot-btn {{ ankleFoot === 'left' ? 'active' : '' }}" data-foot="left" bindtap="setAnkleFoot">左脚 L</view>
-          <view class="ed-foot-btn {{ ankleFoot === 'right' ? 'active' : '' }}" data-foot="right" bindtap="setAnkleFoot">右脚 R</view>
-        </view>
-      </view>
-      <view class="ed-bot-grad is-keep ed-sub-grad">
-        <text class="ed-eyebrow">WORKOUT · 20 次</text>
-        <text class="ed-hero-title">经典打卡组</text>
-        <text class="ed-hero-cap">前 5 次自动校准 · 合格区间 70%–130%</text>
-        <view class="ed-white-btn" data-reps="20" data-mode="keep" bindtap="launchAnkle">开始锻炼 ↗</view>
+    <!-- iOS Large Title -->
+    <view class="ap-large-title">足踝锻炼</view>
+
+    <!-- 极简主图（无多余浮标，仅右上角 iOS 分段切左右脚） -->
+    <view class="ap-hero">
+      <image class="ap-hero-img" src="/assets/images/poster_keep.jpg" mode="aspectFill" />
+      <view class="ap-foot-ctrl">
+        <view class="ap-foot-seg-item {{ ankleFoot === 'left' ? 'active' : '' }}" data-foot="left" bindtap="setAnkleFoot">左脚</view>
+        <view class="ap-foot-seg-item {{ ankleFoot === 'right' ? 'active' : '' }}" data-foot="right" bindtap="setAnkleFoot">右脚</view>
       </view>
     </view>
 
-    <view class="ed-pref-bar">
-      <view class="ed-pref-pill is-on" bindtap="toggleAnklePosture">{{ anklePosture === 'standing' ? '站姿踩踏 ⇄' : '卧姿平躺 ⇄' }}</view>
-      <view class="ed-pref-pill" bindtap="cycleAnkleHold">保持 {{ ankleHoldSec || 4 }} 秒 ▾</view>
-      <view class="ed-pref-pill {{ ankleVoiceOn !== false ? 'is-on' : '' }}" bindtap="toggleAnkleVoice">{{ ankleVoiceOn !== false ? '语音口令 ✓' : '语音静音' }}</view>
-    </view>
-
-    <view class="ed-sec-head">
-      <text class="ed-sec-title">更多训练组数</text>
-      <text class="ed-sec-sub">逐次计算合格率</text>
-    </view>
-
-    <view class="ed-plans-list">
-      <view class="ed-plan-row" wx:for="{{ anklePlans }}" wx:key="id" wx:if="{{ item.reps !== 20 }}">
-        <view class="epr-left">
-          <view class="epr-num-pill" style="background: {{ item.soft }}; color: {{ item.dark }};">
-            <text class="epr-num">{{ item.reps }}</text>
-            <text class="epr-unit">次</text>
-          </view>
-          <view class="epr-info">
-            <view class="epr-title">{{ item.title }}</view>
-            <view class="epr-sub">{{ item.est }} · {{ item.desc }}</view>
-          </view>
+    <!-- iOS Inset Grouped List：所有参数收纳进一张原生分组白表，彻底告别多卡片堆砌 -->
+    <view class="ap-list">
+      <view class="ap-cell">
+        <text class="ap-cell-k">目标次数</text>
+        <view class="ap-seg">
+          <view class="ap-seg-opt {{ (ankleBeatReps || 20) === 10 ? 'active' : '' }}" data-reps="10" bindtap="setBeatReps">10</view>
+          <view class="ap-seg-opt {{ (ankleBeatReps || 20) === 15 ? 'active' : '' }}" data-reps="15" bindtap="setBeatReps">15</view>
+          <view class="ap-seg-opt {{ (ankleBeatReps || 20) === 20 ? 'active' : '' }}" data-reps="20" bindtap="setBeatReps">20</view>
+          <view class="ap-seg-opt {{ (ankleBeatReps || 20) === 30 ? 'active' : '' }}" data-reps="30" bindtap="setBeatReps">30</view>
         </view>
-        <view class="epr-go" data-reps="{{ item.reps }}" data-mode="keep" bindtap="launchAnkle">开始 ↗</view>
+      </view>
+      <view class="ap-cell" hover-class="ap-cell-tap" bindtap="toggleAnklePosture">
+        <text class="ap-cell-k">训练姿势</text>
+        <view class="ap-cell-r">
+          <text class="ap-cell-v">{{ anklePosture === 'standing' ? '站姿' : '卧姿平躺' }}</text>
+          <text class="ap-cell-chev">›</text>
+        </view>
+      </view>
+      <view class="ap-cell" hover-class="ap-cell-tap" bindtap="cycleAnkleHold">
+        <text class="ap-cell-k">单次保持</text>
+        <view class="ap-cell-r">
+          <text class="ap-cell-v">{{ ankleHoldSec || 6 }} 秒</text>
+          <text class="ap-cell-chev">›</text>
+        </view>
+      </view>
+      <view class="ap-cell" hover-class="ap-cell-tap" bindtap="toggleAnkleVoice">
+        <text class="ap-cell-k">语音引导</text>
+        <view class="ap-switch {{ ankleVoiceOn !== false ? 'on' : '' }}">
+          <view class="ap-switch-knob"></view>
+        </view>
       </view>
     </view>
 
-    <view class="ed-guide-card">
-      <view class="egc-head">动作要领 · 单一踩油门</view>
-      <view class="egc-step"><text class="egc-num">1</text><text class="egc-txt">先按舒适力度做 5 次踩油门，自动锁定个人合格区间；</text></view>
-      <view class="egc-step"><text class="egc-num">2</text><text class="egc-txt">跟随语音口令重复 向下踩保持 3–5 秒 → 缓慢放松，自动记录打卡。</text></view>
-    </view>
+    <view class="ap-footnote">首次进入将先进行 3 秒静息与 3 次舒适下压，自动匹配您的个人发力标准。</view>
+
+    <!-- Apple 经典主操作按钮 -->
+    <view class="ap-start-btn" hover-class="kp-cta-down" data-reps="{{ ankleBeatReps || 20 }}" data-mode="keep" bindtap="launchAnkle">开始训练</view>
   </view>
 
-  <!-- ==================== SUB-PAGE 2: 娱乐模式 ==================== -->
-  <view wx:elif="{{ ankleLobbyMode === 'beat' }}" class="ed-tab-body">
-    <view class="ed-sub-nav is-dark">
-      <view class="ed-nav-btn" data-mode="hub" bindtap="setAnkleLobbyMode">‹ 返回</view>
-      <text class="ed-nav-title">娱乐模式</text>
-      <view class="ed-nav-btn" data-mode="keep" bindtap="setAnkleLobbyMode">锻炼 ◎</view>
-    </view>
+  <!-- ==================== SUB-PAGE 2: 娱乐模式（华丽炫酷《节奏大师》游戏大厅） ==================== -->
+  <view wx:elif="{{ ankleLobbyMode === 'beat' }}" class="rm-lobby">
+    <image class="rm-lobby-bg" src="/assets/images/rm/rm_stage_bg.jpg" mode="aspectFill" />
+    <view class="rm-lobby-scrim"></view>
+    <view class="rm-bg-orb orb1"></view>
+    <view class="rm-bg-orb orb2"></view>
 
-    <view class="ed-sub-hero is-beat">
-      <image class="ed-poster-img is-dim-beat" src="/assets/images/poster_beat.jpg" mode="aspectFill" />
-      <image class="ed-anim-char is-beat is-sub" src="https://pcatest.tuoren.com/aawLab/h5/assets/lottie/music_circle_anim.gif" mode="aspectFit" />
-      <view class="ed-sub-top">
-        <view class="ed-top-glass is-inline is-beat">
-          <text class="etg-dot is-beat"></text>
-          <text>RHYTHM 音游</text>
+    <view class="rm-lobby-inner">
+      <!-- 炫彩游戏顶栏 -->
+      <view class="rm-nav">
+        <view class="rm-nav-btn" hover-class="kp-tap" data-mode="hub" bindtap="setAnkleLobbyMode">
+          <view class="rm-back-arrow"></view>
+          <text>大厅</text>
         </view>
-        <view class="ed-foot-chip" bindtap="toggleAnkleFoot">{{ ankleFoot === 'right' ? '右脚 R ⇄' : '左脚 L ⇄' }}</view>
-      </view>
-      <view class="ed-bot-grad is-beat ed-sub-grad">
-        <text class="ed-eyebrow">FEATURED TRACK</text>
-        <text class="ed-hero-title">{{ ankleActiveSong.name }}</text>
-        <text class="ed-hero-cap">{{ ankleActiveSong.bpm }} · {{ ankleActiveSong.desc }} · {{ ankleBeatReps || 20 }} 次</text>
-        <view class="ed-reps-row">
-          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 10 ? 'active' : '' }}" data-reps="10" bindtap="setBeatReps">10次</view>
-          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 15 ? 'active' : '' }}" data-reps="15" bindtap="setBeatReps">15次</view>
-          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 20 ? 'active' : '' }}" data-reps="20" bindtap="setBeatReps">20次</view>
-          <view class="ed-rep-chip {{ (ankleBeatReps || 20) === 30 ? 'active' : '' }}" data-reps="30" bindtap="setBeatReps">30次</view>
+        <view class="rm-logo-banner">
+          <text class="rm-logo-main">节奏大师</text>
+          <view class="rm-logo-pill">★ 炫光音游版 ★</view>
         </view>
-        <view class="ed-white-btn" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" bindtap="launchAnkle">开始闯关 ▷</view>
+        <view class="rm-nav-btn is-alt" hover-class="kp-tap" data-mode="keep" bindtap="setAnkleLobbyMode">跟练 ◎</view>
       </view>
-    </view>
 
-    <view class="ed-sec-head is-dark">
-      <text class="ed-sec-title">精选开源歌单</text>
-      <text class="ed-sec-sub">点击切换曲目</text>
-    </view>
-
-    <view class="ed-song-list">
-      <view class="ed-song-row {{ item.id === ankleBgmId ? 'active' : '' }}" wx:for="{{ ankleBeatSongs }}" wx:key="id" data-id="{{ item.id }}" bindtap="selectBeatSong">
-        <view class="esr-left">
-          <view class="esr-disc" style="background: {{ item.grad }};">{{ item.icon }}</view>
-          <view class="esr-info">
-            <view class="esr-name">{{ item.name }}</view>
-            <view class="esr-meta">{{ item.bpm }} · {{ item.desc }}</view>
+      <!-- 游戏化战绩横幅（称号 + 试听开关 + 脚别） -->
+      <view class="rm-rank-strip">
+        <view class="rm-rank-l">
+          <view class="rm-crown-tag">👑 律动达人</view>
+          <view class="rm-bgm-pill {{ bgmMuted ? 'is-off' : '' }}" bindtap="toggleLobbyBgm">
+            <text>{{ bgmMuted ? '静音' : '♪ 试听中' }}</text>
           </view>
         </view>
-        <view class="esr-go" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" data-id="{{ item.id }}" catchtap="launchAnkleSong">开打 ▷</view>
+        <view class="rm-foot-seg">
+          <view class="rm-foot-opt {{ ankleFoot === 'left' ? 'active' : '' }}" data-foot="left" bindtap="setAnkleFoot">左脚</view>
+          <view class="rm-foot-opt {{ ankleFoot === 'right' ? 'active' : '' }}" data-foot="right" bindtap="setAnkleFoot">右脚</view>
+        </view>
+      </view>
+
+      <!-- 炫彩双环旋转黑胶主打大舞台 -->
+      <view class="rm-vinyl-card">
+        <view class="rm-card-ribbon">🔥 热歌推荐</view>
+        <view class="rm-vinyl-stage">
+          <view class="rm-disc-wrap">
+            <view class="rm-disc-halo-out"></view>
+            <view class="rm-disc-halo-in"></view>
+            <view class="rm-disc-spin">
+              <view class="rm-disc-ring"></view>
+              <view class="rm-disc-core" style="background: {{ ankleActiveSong.grad || 'linear-gradient(135deg,#22d3ee,#6366f1)' }};">
+                <text class="rm-disc-ic">{{ ankleActiveSong.icon || '♪' }}</text>
+              </view>
+              <view class="rm-disc-hole"></view>
+            </view>
+          </view>
+          <view class="rm-track-meta">
+            <view class="rm-grade-row">
+              <view class="rm-grade-stamp">SSS</view>
+              <text class="rm-bpm-tag">⚡ {{ ankleActiveSong.bpm }}</text>
+            </view>
+            <text class="rm-track-name">{{ ankleActiveSong.name }}</text>
+            <text class="rm-track-stars">{{ ankleActiveSong.stars || '★★★★☆' }} · {{ ankleActiveSong.diff || '经典电音' }}</text>
+            <text class="rm-track-desc">{{ ankleActiveSong.desc }}</text>
+          </view>
+        </view>
+
+        <!-- 挑战组数立体按钮组 -->
+        <view class="rm-reps-row">
+          <view class="rm-rep-pill {{ (ankleBeatReps || 20) === 10 ? 'active' : '' }}" data-reps="10" bindtap="setBeatReps">10次·速通</view>
+          <view class="rm-rep-pill {{ (ankleBeatReps || 20) === 15 ? 'active' : '' }}" data-reps="15" bindtap="setBeatReps">15次·标准</view>
+          <view class="rm-rep-pill {{ (ankleBeatReps || 20) === 20 ? 'active' : '' }}" data-reps="20" bindtap="setBeatReps">20次·热舞</view>
+          <view class="rm-rep-pill {{ (ankleBeatReps || 20) === 30 ? 'active' : '' }}" data-reps="30" bindtap="setBeatReps">30次·狂飙</view>
+        </view>
+
+        <!-- 3D 霓虹流光扫光「开始打歌」主按钮 -->
+        <view class="rm-play-btn" hover-class="rm-btn-press" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" bindtap="launchAnkle">
+          <view class="rm-btn-shimmer"></view>
+          <text class="rm-play-txt">⚡ 立即开打 ⚡</text>
+        </view>
+      </view>
+
+      <!-- 炫彩歌单卡片墙 -->
+      <view class="rm-sec-head">
+        <view class="rm-sec-l">
+          <view class="rm-sec-bar"></view>
+          <text class="rm-sec-title">精选爆款歌单</text>
+        </view>
+        <text class="rm-sec-sub">真实编曲 · 踩点锁拍</text>
+      </view>
+
+      <view class="rm-song-list">
+        <view class="rm-song-card {{ item.id === ankleBgmId ? 'active' : '' }}" wx:for="{{ ankleBeatSongs }}" wx:key="id" data-id="{{ item.id }}" bindtap="selectBeatSong">
+          <view class="rm-song-l">
+            <view class="rm-song-cover" style="background: {{ item.grad }};">
+              <text class="rm-song-ic">{{ item.icon }}</text>
+              <view class="rm-cover-badge" wx:if="{{ index === 0 }}">HOT</view>
+              <view class="rm-cover-badge is-new" wx:elif="{{ index === 1 }}">燃</view>
+            </view>
+            <view class="rm-song-info">
+              <view class="rm-song-title-row">
+                <text class="rm-song-name">{{ item.name }}</text>
+              </view>
+              <view class="rm-song-tags">
+                <text class="rm-song-bpm">{{ item.bpm }}</text>
+                <text class="rm-song-diff">{{ item.diff }}</text>
+                <text class="rm-song-stars">{{ item.stars }}</text>
+              </view>
+            </view>
+          </view>
+          <view class="rm-song-go" hover-class="rm-btn-press" data-reps="{{ ankleBeatReps || 20 }}" data-mode="beat" data-id="{{ item.id }}" catchtap="launchAnkleSong">开打 ▶</view>
+        </view>
       </view>
     </view>
   </view>
@@ -233,7 +287,7 @@
       </view>
       <view class="ed-ck-right">
         <view class="ed-ck-title">今日打卡进度</view>
-        <view class="ed-ck-sub">{{ ankleTodayReps > 0 ? ('今日已累计完成 ' + ankleTodayReps + ' 次踩油门') : '每日 4 个时段，规律完成更有效' }}</view>
+        <view class="ed-ck-sub">{{ ankleTodayReps > 0 ? ('今日已累计完成 ' + ankleTodayReps + ' 次脚尖下压') : '每日 4 个时段，规律完成更有效' }}</view>
         <view class="ed-ck-slots">
           <view class="ed-ck-slot {{ item.status === 'done' ? 'is-done' : (item.status === 'partial' ? 'is-part' : (item.key === ankleCurSlot ? 'is-now' : '')) }}" wx:for="{{ ankleTodaySlots }}" wx:key="key">
             <text class="ecs-t">{{ item.label }}</text>
@@ -666,7 +720,7 @@
       </button>
       <view class="qp-avatar-hint">轻触头像联动微信</view>
       <view class="qp-title">完善个人档案</view>
-      <view class="qp-sub">自动匹配个性化训练强度</view>
+      <view class="qp-sub">自动同步您的每日康复记录与进度</view>
     </view>
 
     <view class="qp-group">
@@ -691,19 +745,6 @@
             <text class="qp-chev">›</text>
           </view>
         </picker>
-      </view>
-      <view class="qp-sep"></view>
-      <view class="qp-stage-cell">
-        <text class="qp-cell-lbl">训练强度</text>
-        <view class="qp-seg">
-          <view
-            wx:for="{{ qpStages }}"
-            wx:key="id"
-            class="qp-seg-item {{ qpStageId === item.id ? 'active' : '' }}"
-            data-id="{{ item.id }}"
-            bindtap="onQuickStageTap"
-          >{{ item.short }}</view>
-        </view>
       </view>
     </view>
 
@@ -768,11 +809,36 @@
     <view class="rl-save-btn" hover-class="qp-btn-down" bindtap="saveRedlineSettings">保存并生效</view>
   </view>
 
-  <!-- 首页右下角常驻动态小医生（透明动态 GIF + 轻触弹出 Apple 磨砂鼓励气泡） -->
-  <view class="mascot-dock" wx:if="{{ !showBleSheet && !showQuickProfile && !showAutoCheck && !showRedlineSheet }}" bindtap="onTapMascot">
-    <view class="mascot-bubble" wx:if="{{ showMascotTip }}">
-      <text class="mascot-bubble-txt">{{ mascotTip }}</text>
+  <!-- 极简训练设置底部抽屉（收纳组数/姿态/保持时长/语音） -->
+  <view class="rl-sheet-mask" wx:if="{{ showHomePrefs }}" bindtap="closeHomePrefs"></view>
+  <view class="rl-sheet" wx:if="{{ showHomePrefs }}">
+    <view class="rl-sheet-handle"></view>
+    <view class="rl-sheet-head">
+      <text class="rl-sheet-title">训练设置</text>
+      <text class="rl-sheet-done" bindtap="closeHomePrefs">完成</text>
     </view>
-    <image class="mascot-gif" src="/assets/images/mascot_xyeyy.gif" mode="aspectFit" />
+    <view class="zen-pref-sheet">
+      <view class="zen-pref-row">
+        <text class="zen-pref-lbl">每组次数</text>
+        <view class="zen-chips">
+          <view class="zen-chip {{ ankleBeatReps === 10 ? 'active' : '' }}" data-reps="10" bindtap="setBeatReps">10次</view>
+          <view class="zen-chip {{ ankleBeatReps === 15 ? 'active' : '' }}" data-reps="15" bindtap="setBeatReps">15次</view>
+          <view class="zen-chip {{ ankleBeatReps === 20 ? 'active' : '' }}" data-reps="20" bindtap="setBeatReps">20次</view>
+          <view class="zen-chip {{ ankleBeatReps === 30 ? 'active' : '' }}" data-reps="30" bindtap="setBeatReps">30次</view>
+        </view>
+      </view>
+      <view class="zen-pref-row" bindtap="toggleAnklePosture">
+        <text class="zen-pref-lbl">训练姿态</text>
+        <text class="zen-pref-val">{{ anklePosture === 'standing' ? '站姿' : '卧姿平躺' }} ›</text>
+      </view>
+      <view class="zen-pref-row" bindtap="cycleAnkleHold">
+        <text class="zen-pref-lbl">单次保持时长</text>
+        <text class="zen-pref-val">{{ ankleHoldSec || 6 }} 秒 ›</text>
+      </view>
+      <view class="zen-pref-row" bindtap="toggleAnkleVoice">
+        <text class="zen-pref-lbl">教练语音引导</text>
+        <text class="zen-pref-val">{{ ankleVoiceOn !== false ? '已开启' : '已静音' }} ›</text>
+      </view>
+    </view>
   </view>
 </view>

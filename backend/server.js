@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { URL } = require('node:url');
+const db = require('./db');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -166,7 +167,12 @@ const DEFAULT_CONFIG = {
   upperBoundPct: 130,
   calibrationReps: 5,
   targetReps: 20,
-  holdSec: 4,
+  holdSec: 5,
+  relaxSec: 4,
+  minInRangeRatio: 60,
+  relaxBoundPct: 30,
+  rampGraceMs: 500,
+  inactiveWarnDays: 2,
   maxDisplayMv: 350,
   workSec: 5,
   restSec: 5,
@@ -377,7 +383,9 @@ function getAuthSession(req) {
   return { token, user };
 }
 
-function readStore() {
+let memStore = null;
+
+function readStoreFromFile() {
   ensureStore();
   try {
     const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
@@ -387,9 +395,23 @@ function readStore() {
   }
 }
 
+function readStore() {
+  if (memStore) return ensureAdminUsers(memStore);
+  memStore = readStoreFromFile();
+  return memStore;
+}
+
 function writeStore(store) {
+  memStore = store;
   ensureStore();
-  fs.writeFileSync(DB_FILE, JSON.stringify(store, null, 2), 'utf8');
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(store, null, 2), 'utf8');
+  } catch (e) {
+    console.warn('[Store] write json backup failed:', e.message);
+  }
+  if (db.isMysqlEnabled()) {
+    db.queueSync(store);
+  }
 }
 
 function setCorsHeaders(res) {
@@ -558,7 +580,12 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
     upperBoundPct: clampNum(input.upperBoundPct, existing.upperBoundPct !== undefined ? existing.upperBoundPct : 130, 105, 200),
     calibrationReps: clampNum(input.calibrationReps, existing.calibrationReps !== undefined ? existing.calibrationReps : 5, 3, 10),
     targetReps: clampNum(input.targetReps, existing.targetReps !== undefined ? existing.targetReps : 20, 5, 50),
-    holdSec: clampNum(input.holdSec, existing.holdSec !== undefined ? existing.holdSec : 4, 3, 5),
+    holdSec: clampNum(input.holdSec, existing.holdSec !== undefined ? existing.holdSec : 5, 3, 8),
+    relaxSec: clampNum(input.relaxSec, existing.relaxSec !== undefined ? existing.relaxSec : 4, 3, 8),
+    minInRangeRatio: clampNum(input.minInRangeRatio, existing.minInRangeRatio !== undefined ? existing.minInRangeRatio : 60, 30, 90),
+    relaxBoundPct: clampNum(input.relaxBoundPct, existing.relaxBoundPct !== undefined ? existing.relaxBoundPct : 30, 15, 60),
+    rampGraceMs: clampNum(input.rampGraceMs, existing.rampGraceMs !== undefined ? existing.rampGraceMs : 500, 0, 1500),
+    inactiveWarnDays: clampNum(input.inactiveWarnDays, existing.inactiveWarnDays !== undefined ? existing.inactiveWarnDays : 2, 1, 14),
     maxDisplayMv: Math.round(maxDisplayMv * 10) / 10,
     workSec: Math.max(1, Math.min(20, Math.round(workSec))),
     restSec: Math.max(1, Math.min(20, Math.round(restSec))),
@@ -754,7 +781,12 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname === '/api/health' && req.method === 'GET') {
-      return sendJson(res, 200, { ok: true, service: 'aawlab-rehab-backend', time: new Date().toISOString() });
+      return sendJson(res, 200, {
+        ok: true,
+        service: 'aawlab-rehab-backend',
+        storage: db.isMysqlEnabled() ? 'mysql' : 'json',
+        time: new Date().toISOString(),
+      });
     }
 
     // ==================== Admin Auth & User Management ====================
@@ -1026,7 +1058,7 @@ const server = http.createServer(async (req, res) => {
         id,
         name: String(body.name).trim().slice(0, 30),
         ward: String(body.ward || '').trim().slice(0, 40),
-        muscle: String(body.muscle || '小腿踝泵肌群').trim().slice(0, 40),
+        muscle: String(body.muscle || '小腿小腿足踝肌群').trim().slice(0, 40),
         stage: String(body.stage || preset.stage).trim().slice(0, 40),
         presetId: preset.id,
         createdAt: new Date().toISOString(),
@@ -1283,6 +1315,8 @@ const server = http.createServer(async (req, res) => {
 
     // Sessions GET / POST / Export CSV
     const GAME_NAMES = {
+      ankle_keep: '足踝训练 · 锻炼模式',
+      ankle_beat: '足踝训练 · 节奏模式',
       raiden: '雷电战机',
       dino: '快跑小恐龙',
       cruise: '晴空热气球',
@@ -1454,20 +1488,31 @@ const server = http.createServer(async (req, res) => {
         patientId: pid,
         patientName: String(body.patientName || (patient ? patient.name : '未绑定患者')),
         deviceId: String(body.deviceId || 'default'),
-        gameMode: ['cruise', 'raiden', 'dino', 'inflate', 'slice', 'tug', 'runner'].includes(body.gameMode)
+        gameMode: ['ankle_keep', 'ankle_beat', 'cruise', 'raiden', 'dino', 'inflate', 'slice', 'tug', 'runner'].includes(body.gameMode)
           ? body.gameMode
           : 'cruise',
+        gameTitle: String(body.gameTitle || GAME_NAMES[body.gameMode] || ''),
+        foot: body.foot === 'right' ? 'right' : (body.foot === 'left' ? 'left' : undefined),
+        posture: body.posture === 'standing' ? 'standing' : (body.posture === 'lying' ? 'lying' : undefined),
         score: Number(body.score || 0),
+        qualifiedReps: Number(body.qualifiedReps || 0),
+        completedReps: Number(body.completedReps || 0),
+        underReps: Number(body.underReps || 0),
+        overReps: Number(body.overReps || 0),
+        relaxFailReps: Number(body.relaxFailReps || 0),
+        targetReps: Number(body.targetReps || 0),
         complianceRate: Math.max(0, Math.min(100, Math.round(Number(body.complianceRate || 0)))),
         durationSec: Number(body.durationSec || 0),
         maxRmsMv: cleanMax,
         avgRmsMv: cleanAvg,
         baselineMv: Number(body.baselineMv || 0),
+        rangeMinMv: body.rangeMinMv !== undefined ? Number(body.rangeMinMv) : undefined,
+        rangeMaxMv: body.rangeMaxMv !== undefined ? Number(body.rangeMaxMv) : undefined,
         alertCount: Number(body.alertCount || 0),
         targetMinMv: Number(body.targetMinMv || 70),
         dangerThresholdMv: Number(body.dangerThresholdMv || 260),
         envelopeCurve: curve,
-        source: body.source === 'simulator' ? 'simulator' : 'ble',
+        source: (body.source || body.sourceMode) === 'simulator' ? 'simulator' : 'ble',
         createdAt: new Date().toISOString(),
       };
       store.sessions.unshift(session);
@@ -1715,12 +1760,19 @@ const server = http.createServer(async (req, res) => {
       if (!userRec.settings || typeof userRec.settings !== 'object') userRec.settings = {};
 
       if (body.foot === 'left' || body.foot === 'right') userRec.settings.foot = body.foot;
+      if (body.posture === 'lying' || body.posture === 'standing') userRec.settings.posture = body.posture;
       if (body.targetSets) userRec.settings.targetSets = Math.max(5, Math.min(50, Number(body.targetSets)));
       if (body.holdSec) userRec.settings.holdSec = Math.max(3, Math.min(5, Number(body.holdSec)));
       if (body.includeCircle !== undefined) userRec.settings.includeCircle = Boolean(body.includeCircle);
+      if (Number(body.baselineMv) > 0) userRec.settings.personalBaseMv = Number(body.baselineMv);
+      if (Number(body.rangeMinMv) > 0) userRec.settings.rangeMinMv = Number(body.rangeMinMv);
+      if (Number(body.rangeMaxMv) > 0) userRec.settings.rangeMaxMv = Number(body.rangeMaxMv);
 
       const setsAdded = Math.max(0, Number(body.setsCompleted || body.completedReps || 0));
       const qualifiedReps = Math.max(0, Number(body.qualifiedReps !== undefined ? body.qualifiedReps : setsAdded));
+      const underReps = Math.max(0, Number(body.underReps || 0));
+      const overReps = Math.max(0, Number(body.overReps || 0));
+      const relaxFailReps = Math.max(0, Number(body.relaxFailReps || 0));
       const targetReps = Math.max(5, Math.min(50, Number(body.targetReps || body.targetSets || userRec.settings.targetSets || 20)));
       const calcRate = body.qualifiedReps !== undefined && targetReps > 0
         ? Math.min(100, Math.round((qualifiedReps / targetReps) * 100))
@@ -1752,17 +1804,31 @@ const server = http.createServer(async (req, res) => {
           const footTxt = (userRec.settings.foot || 'left') === 'right' ? '右脚' : '左脚';
           const modeTxt = body.mode === 'keep' ? 'Keep跟练' : '节奏律动';
           const pRec = store.patients.find((p) => p.id === pid);
+          const cleanCurve = Array.isArray(body.envelopeCurve)
+            ? body.envelopeCurve.slice(0, 120).map((n) => {
+                const v = Number(n || 0);
+                return (!Number.isFinite(v) || v < 0 || v >= VALID_MAX_RMS_MV) ? 0 : Math.round(v * 10) / 10;
+              })
+            : [];
+          const normalizedSource = (body.source || body.sourceMode) === 'simulator' ? 'simulator' : 'ble';
           store.sessions.unshift({
             id: `ank_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             patientId: pid,
+            patientName: String(body.patientName || (pRec ? pRec.name : '未绑定患者')),
             ward: String(body.ward || (pRec && pRec.ward) || '').slice(0, 40),
+            deviceId: String(body.deviceId || (normalizedSource === 'ble' ? 'AAW-CORE' : 'SIMULATOR')),
             gameMode: body.mode === 'keep' ? 'ankle_keep' : 'ankle_beat',
-            gameTitle: `踝泵踩油门 · ${modeTxt}（${footTxt}）`,
+            gameTitle: `足踝训练 · ${modeTxt}（${footTxt}）`,
+            foot: userRec.settings.foot || 'left',
+            posture: body.posture === 'standing' ? 'standing' : 'lying',
             score: Math.round(qualifiedReps * 10 + calcRate),
             durationSec: Math.round(dur),
             targetReps,
             completedReps: setsAdded,
             qualifiedReps,
+            underReps,
+            overReps,
+            relaxFailReps,
             baselineMv: Number(body.baselineMv || 0),
             rangeMinMv: Number(body.rangeMinMv || 0),
             rangeMaxMv: Number(body.rangeMaxMv || 0),
@@ -1770,14 +1836,318 @@ const server = http.createServer(async (req, res) => {
             avgRmsMv: Number(body.avgRmsMv || 0),
             maxRmsMv: Number(body.maxRmsMv || body.avgRmsMv || 0),
             alertCount: Number(body.alertCount || 0),
-            sourceMode: body.sourceMode || 'simulator',
+            envelopeCurve: cleanCurve,
+            source: normalizedSource,
+            sourceMode: normalizedSource,
             createdAt: new Date().toISOString(),
           });
           if (store.sessions.length > 500) store.sessions.length = 500;
+          rebuildComplianceSummary(store, pid);
+          rebuildComplianceSummary(store, 'all');
         }
       }
       writeStore(store);
       return sendJson(res, 200, { ok: true, ...buildAnklePayload(store, pid) });
+    }
+
+    // =================== Personal Recovery Analytics (Doctor Dashboard) ===================
+    const computePatientRecovery = (store, patient, opts = {}) => {
+      const days = Math.max(1, Math.min(90, Number(opts.days || 7)));
+      const sourceFilter = opts.source || 'ble'; // 'ble' | 'all' | 'simulator'
+      const cfg = store.configs[patient.id] || store.configs.default || DEFAULT_CONFIG;
+      const inactiveWarnDays = Number(cfg.inactiveWarnDays || 2);
+      const nowMs = Date.now();
+      const windowStartMs = nowMs - days * 86400 * 1000;
+      const prevStartMs = nowMs - days * 2 * 86400 * 1000;
+
+      const matchSrc = (item) => {
+        const s = (item.source || item.sourceMode) === 'simulator' ? 'simulator' : 'ble';
+        return sourceFilter === 'all' || s === sourceFilter;
+      };
+
+      const allPSessions = store.sessions
+        .filter((s) => s.patientId === patient.id && isValidSession(s) && matchSrc(s))
+        .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+
+      const curSessions = allPSessions.filter((s) => Date.parse(s.createdAt || 0) >= windowStartMs);
+      const prevSessions = allPSessions.filter((s) => {
+        const t = Date.parse(s.createdAt || 0);
+        return t >= prevStartMs && t < windowStartMs;
+      });
+
+      const curAlerts = store.alerts.filter(
+        (a) => a.patientId === patient.id && matchSrc(a) && Date.parse(a.createdAt || 0) >= windowStartMs
+      );
+      const unackAlerts = curAlerts.filter((a) => !a.acknowledged).length;
+
+      // Active days & weighted compliance
+      const daySet = new Set();
+      let weightedSum = 0;
+      let weightTotal = 0;
+      let totalDurationSec = 0;
+      let totalQualifiedReps = 0;
+      let totalTargetReps = 0;
+      let underReps = 0;
+      let overReps = 0;
+      let relaxFailReps = 0;
+      let maxRmsMv = 0;
+
+      for (const s of curSessions) {
+        const dk = new Date(Date.parse(s.createdAt || 0) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+        daySet.add(dk);
+        const w = Math.max(10, Number(s.durationSec || 0));
+        weightedSum += Number(s.complianceRate || 0) * w;
+        weightTotal += w;
+        totalDurationSec += Number(s.durationSec || 0);
+        totalQualifiedReps += Number(s.qualifiedReps || 0);
+        totalTargetReps += Number(s.targetReps || 0);
+        underReps += Number(s.underReps || 0);
+        overReps += Number(s.overReps || 0);
+        relaxFailReps += Number(s.relaxFailReps || 0);
+        if (Number(s.maxRmsMv || 0) > maxRmsMv) maxRmsMv = Number(s.maxRmsMv || 0);
+      }
+
+      const avgCompliance = weightTotal > 0 ? Math.round(weightedSum / weightTotal) : 0;
+
+      // Delta comparison: previous window, or first half vs recent half within current window
+      let prevAvgCompliance = null;
+      if (prevSessions.length > 0) {
+        prevAvgCompliance = Math.round(
+          prevSessions.reduce((acc, s) => acc + Number(s.complianceRate || 0), 0) / prevSessions.length
+        );
+      } else if (curSessions.length >= 2) {
+        const asc = [...curSessions].reverse();
+        const mid = Math.floor(asc.length / 2);
+        const early = asc.slice(0, mid);
+        const late = asc.slice(mid);
+        const earlyAvg = early.reduce((a, s) => a + Number(s.complianceRate || 0), 0) / early.length;
+        const lateAvg = late.reduce((a, s) => a + Number(s.complianceRate || 0), 0) / late.length;
+        prevAvgCompliance = Math.round(earlyAvg);
+        // keep delta = lateAvg - earlyAvg
+        curSessions._lateAvg = Math.round(lateAvg);
+      }
+      const complianceDelta = prevAvgCompliance === null
+        ? 0
+        : ((curSessions._lateAvg !== undefined ? curSessions._lateAvg : avgCompliance) - prevAvgCompliance);
+
+      // Baseline / muscle recruitment trend
+      const withBase = allPSessions.filter((s) => Number(s.baselineMv || s.avgRmsMv || 0) > 0);
+      const latestBaselineMv = withBase.length ? Math.round(Number(withBase[0].baselineMv || withBase[0].avgRmsMv) * 10) / 10 : 0;
+      const firstBaselineMv = withBase.length ? Math.round(Number(withBase[withBase.length - 1].baselineMv || withBase[withBase.length - 1].avgRmsMv) * 10) / 10 : 0;
+      const baselineDelta = withBase.length >= 2 ? Math.round((latestBaselineMv - firstBaselineMv) * 10) / 10 : 0;
+
+      // Ankle 4-slot checkins in window
+      const ankleRec = (store.ankleCheckins && store.ankleCheckins[patient.id]) || {};
+      const ankleDaysMap = ankleRec.days || {};
+      let checkinDoneSlots = 0;
+      let checkinExpectedSlots = Math.min(days, 7) * 4;
+      for (let i = 0; i < Math.min(days, 7); i++) {
+        const dk = getCnDateKey(-i);
+        const dayObj = ankleDaysMap[dk] || {};
+        for (const sl of ANKLE_SLOTS) {
+          const sr = dayObj[sl.key];
+          if (sr && Number(sr.sets || 0) >= Number(sr.targetSets || 20)) {
+            checkinDoneSlots += 1;
+          }
+        }
+      }
+      const checkinRate = checkinExpectedSlots > 0 ? Math.round((checkinDoneSlots / checkinExpectedSlots) * 100) : 0;
+
+      // Days since last session
+      const lastSessionAt = allPSessions[0] ? allPSessions[0].createdAt : null;
+      const daysSinceLast = lastSessionAt ? Math.floor((nowMs - Date.parse(lastSessionAt)) / 86400000) : 999;
+
+      // Composite recovery score (0-100)
+      const targetActiveDays = Math.max(1, Math.round((days * 5) / 7));
+      const adherenceScore = Math.min(100, Math.round(Math.max(
+        (daySet.size / targetActiveDays) * 100,
+        checkinRate
+      )));
+      const progressScore = curSessions.length === 0
+        ? 0
+        : Math.max(0, Math.min(100, Math.round(60 + complianceDelta * 1.5 + (baselineDelta > 0 ? Math.min(20, baselineDelta) : 0))));
+      const safetyScore = Math.max(0, 100 - curAlerts.length * 18);
+      const recoveryScore = curSessions.length === 0
+        ? 0
+        : Math.round(avgCompliance * 0.40 + adherenceScore * 0.30 + progressScore * 0.15 + safetyScore * 0.15);
+
+      // Clinical triage tag
+      let statusKey = 'steady';
+      let statusLabel = '稳步恢复';
+      let statusType = 'primary';
+      let priority = 3;
+
+      if (curSessions.length > 0 && (curAlerts.length >= 3 || complianceDelta <= -15 || avgCompliance < 60)) {
+        statusKey = 'need_attention';
+        statusLabel = '需重点关注';
+        statusType = 'danger';
+        priority = 1;
+      } else if (curSessions.length === 0 || daysSinceLast >= inactiveWarnDays) {
+        statusKey = 'inactive';
+        statusLabel = '久未训练';
+        statusType = 'warning';
+        priority = 2;
+      } else if (avgCompliance >= 85 && curAlerts.length === 0 && complianceDelta >= 0) {
+        statusKey = 'improving';
+        statusLabel = '进步明显';
+        statusType = 'success';
+        priority = 4;
+      }
+
+      // One-sentence clinical summary for doctor
+      let summaryText = '';
+      if (curSessions.length === 0) {
+        summaryText = `近 ${days} 天暂无有效训练记录，建议提醒患者按时开始康复训练。`;
+      } else {
+        const parts = [
+          `近 ${days} 天训练 ${curSessions.length} 次（活跃 ${daySet.size} 天），加权合格率 ${avgCompliance}%`,
+        ];
+        if (complianceDelta >= 5) parts.push(`较前期提升 ${complianceDelta}%`);
+        else if (complianceDelta <= -5) parts.push(`较前期下降 ${Math.abs(complianceDelta)}%`);
+        if (baselineDelta >= 5) parts.push(`个人肌力基准提升 +${baselineDelta} mV`);
+        if (curAlerts.length > 0) parts.push(`触发红线告警 ${curAlerts.length} 次，注意防代偿`);
+        else if (statusKey === 'improving') parts.push('零告警且表现稳定，可评估进入下一阶段');
+        const mainIssue = [
+          { k: '发力偏低', n: underReps },
+          { k: '用力过猛', n: overReps },
+          { k: '放松不彻底', n: relaxFailReps },
+        ].sort((a, b) => b.n - a.n)[0];
+        if (mainIssue && mainIssue.n > 0) {
+          parts.push(`主要失误为「${mainIssue.k}」(${mainIssue.n}次)`);
+        }
+        summaryText = parts.join('，') + '。';
+      }
+
+      return {
+        patientId: patient.id,
+        name: patient.name,
+        ward: patient.ward || '',
+        muscle: patient.muscle || '',
+        stage: patient.stage || '',
+        presetId: patient.presetId || 'mid_endurance',
+        recoveryScore,
+        statusKey,
+        statusLabel,
+        statusType,
+        priority,
+        summaryText,
+        sessionCount: curSessions.length,
+        activeDays: daySet.size,
+        totalDurationSec,
+        totalQualifiedReps,
+        totalTargetReps,
+        avgCompliance,
+        complianceDelta,
+        latestBaselineMv,
+        firstBaselineMv,
+        baselineDelta,
+        checkinDoneSlots,
+        checkinExpectedSlots,
+        checkinRate,
+        alertCount: curAlerts.length,
+        unackAlerts,
+        maxRmsMv: Math.round(maxRmsMv * 10) / 10,
+        lastSessionAt,
+        daysSinceLast: daysSinceLast >= 999 ? null : daysSinceLast,
+        mistakes: {
+          qualified: totalQualifiedReps,
+          under: underReps,
+          over: overReps,
+          relaxFail: relaxFailReps,
+        },
+      };
+    };
+
+    if (pathname === '/api/analytics/patients' && req.method === 'GET') {
+      const store = readStore();
+      const days = Math.max(1, Math.min(90, Number(searchParams.get('days') || 7)));
+      const source = searchParams.get('source') || 'ble';
+      const ward = String(searchParams.get('ward') || '').trim();
+      const stage = String(searchParams.get('stage') || '').trim();
+
+      let patients = store.patients || [];
+      if (ward && ward !== 'all') patients = patients.filter((p) => (p.ward || '') === ward);
+      if (stage && stage !== 'all') patients = patients.filter((p) => (p.stage || '').includes(stage));
+
+      const items = patients
+        .map((p) => computePatientRecovery(store, p, { days, source }))
+        .sort((a, b) => a.priority - b.priority || b.recoveryScore - a.recoveryScore);
+
+      const summary = {
+        totalPatients: items.length,
+        needAttentionCount: items.filter((x) => x.statusKey === 'need_attention').length,
+        inactiveCount: items.filter((x) => x.statusKey === 'inactive').length,
+        improvingCount: items.filter((x) => x.statusKey === 'improving').length,
+        avgRecoveryScore: items.length
+          ? Math.round(items.reduce((a, b) => a + b.recoveryScore, 0) / items.length)
+          : 0,
+      };
+      return sendJson(res, 200, { ok: true, days, source, summary, items });
+    }
+
+    if (pathname.startsWith('/api/analytics/patients/') && req.method === 'GET') {
+      const pid = decodeURIComponent(pathname.slice('/api/analytics/patients/'.length)).trim();
+      const store = readStore();
+      const patient = store.patients.find((p) => p.id === pid);
+      if (!patient) return sendJson(res, 404, { ok: false, error: '未找到该患者档案' });
+
+      const days = Math.max(7, Math.min(90, Number(searchParams.get('days') || 14)));
+      const source = searchParams.get('source') || 'ble';
+      const overview = computePatientRecovery(store, patient, { days, source });
+
+      const matchSrc = (item) => {
+        const s = (item.source || item.sourceMode) === 'simulator' ? 'simulator' : 'ble';
+        return source === 'all' || s === source;
+      };
+      const allSessions = store.sessions
+        .filter((s) => s.patientId === pid && isValidSession(s) && matchSrc(s))
+        .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+
+      const dailySeries = [];
+      for (let d = days - 1; d >= 0; d--) {
+        const dk = getCnDateKey(-d);
+        const ds = allSessions.filter((s) => {
+          const sk = new Date(Date.parse(s.createdAt || 0) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+          return sk === dk;
+        });
+        const da = store.alerts.filter((a) => {
+          if (a.patientId !== pid || !matchSrc(a)) return false;
+          const ak = new Date(Date.parse(a.createdAt || 0) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+          return ak === dk;
+        });
+        const avgComp = ds.length
+          ? Math.round(ds.reduce((acc, s) => acc + Number(s.complianceRate || 0), 0) / ds.length)
+          : null;
+        const rmsVals = ds.map((s) => Number(s.baselineMv || s.avgRmsMv || 0)).filter((v) => v > 0);
+        const avgBase = rmsVals.length
+          ? Math.round((rmsVals.reduce((a, b) => a + b, 0) / rmsVals.length) * 10) / 10
+          : null;
+        dailySeries.push({
+          date: dk.slice(5),
+          fullDate: dk,
+          sessions: ds.length,
+          avgCompliance: avgComp,
+          avgBaselineMv: avgBase,
+          alerts: da.length,
+        });
+      }
+
+      const withCurve = allSessions.filter((s) => Array.isArray(s.envelopeCurve) && s.envelopeCurve.length >= 4);
+      const curveCompare = {
+        latest: withCurve.length ? { id: withCurve[0].id, createdAt: withCurve[0].createdAt, complianceRate: withCurve[0].complianceRate, curve: withCurve[0].envelopeCurve } : null,
+        first: withCurve.length >= 2 ? { id: withCurve[withCurve.length - 1].id, createdAt: withCurve[withCurve.length - 1].createdAt, complianceRate: withCurve[withCurve.length - 1].complianceRate, curve: withCurve[withCurve.length - 1].envelopeCurve } : null,
+      };
+
+      return sendJson(res, 200, {
+        ok: true,
+        days,
+        source,
+        overview,
+        dailySeries,
+        ankleMatrix: buildAnklePayload(store, pid),
+        curveCompare,
+        recentSessions: allSessions.slice(0, 10),
+      });
     }
 
     if (req.method === 'GET' && !pathname.startsWith('/api/')) {
@@ -1791,11 +2161,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  ensureStore();
-  server.listen(PORT, HOST, () => {
-    console.log(`[AAWLab Rehab Backend] Running at http://localhost:${PORT}`);
-    console.log(`[AAWLab Rehab Backend] Apple-Style Admin Console: http://localhost:${PORT}/`);
-  });
+  (async () => {
+    const seed = readStoreFromFile();
+    const initRes = await db.init(seed);
+    memStore = ensureAdminUsers(initRes.store || seed);
+    server.listen(PORT, HOST, () => {
+      console.log(`[AAWLab Rehab Backend] Running at http://localhost:${PORT} (storage: ${initRes.storage})`);
+      console.log(`[AAWLab Rehab Backend] Apple-Style Admin Console: http://localhost:${PORT}/`);
+    });
+  })();
 }
 
 module.exports = { server, sanitizeConfig, DEFAULT_CONFIG, PRESETS };

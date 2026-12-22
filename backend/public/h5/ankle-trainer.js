@@ -128,8 +128,39 @@
     } catch (e) {}
   }
 
+  let ankVoiceAudio = null;
+  function pickVoiceClip(text) {
+    const s = String(text || '');
+    if (s.includes('红线')) return 'v_redline.mp3';
+    if (s.includes('训练完成')) return 'v_done_great.mp3';
+    if (s.includes('校准完成') || s.includes('正式训练')) return 'v_cal_done.mp3';
+    if (s.includes('校准')) return 'v_cal_start.mp3';
+    if (s.includes('保持')) return 'v_press_hold.mp3';
+    if (s.includes('脚尖慢慢下压')) return 'v_press.mp3';
+    if (s.includes('缓慢放松')) return 'v_relax_soft.mp3';
+    if (s.includes('放松')) return 'v_relax.mp3';
+    if (s.includes('偏低') || s.includes('加一点')) return 'v_under.mp3';
+    if (s.includes('超上限') || s.includes('轻一点')) return 'v_over.mp3';
+    if (s.includes('一半')) return 'v_half.mp3';
+    return '';
+  }
+
   function speakCue(text) {
     if (!A.voiceOn || !text) return;
+    const clip = pickVoiceClip(text);
+    if (clip) {
+      try {
+        if (!ankVoiceAudio) ankVoiceAudio = new Audio();
+        ankVoiceAudio.pause();
+        ankVoiceAudio.src = `/h5/assets/voice/${clip}`;
+        ankVoiceAudio.volume = 0.96;
+        if (ankBgmAudio) ankBgmAudio.volume = 0.14;
+        ankVoiceAudio.onended = () => { if (ankBgmAudio) ankBgmAudio.volume = 0.34; };
+        ankVoiceAudio.onerror = () => { if (ankBgmAudio) ankBgmAudio.volume = 0.34; };
+        ankVoiceAudio.play().catch(() => {});
+        return;
+      } catch (e) {}
+    }
     try {
       if (typeof window.speechSynthesis === 'undefined') return;
       window.speechSynthesis.cancel();
@@ -148,6 +179,9 @@
     const cfg = getCfg();
     A.lowerBoundPct = Math.max(40, Math.min(95, Number(cfg.lowerBoundPct || 70)));
     A.upperBoundPct = Math.max(105, Math.min(200, Number(cfg.upperBoundPct || 130)));
+    A.minInRangeRatio = Math.max(0.3, Math.min(0.9, Number(cfg.minInRangeRatio || 60) / 100));
+    A.relaxBoundPct = Math.max(15, Math.min(60, Number(cfg.relaxBoundPct || 30)));
+    A.rampGraceSec = Math.max(0, Math.min(1.5, Number(cfg.rampGraceMs !== undefined ? cfg.rampGraceMs : 500) / 1000));
     A.calReps = Math.max(3, Math.min(10, Number(cfg.calibrationReps || 5)));
     if (A.personalBaseMv > 0) {
       A.rangeMinMv = Math.max(10, Math.round((A.personalBaseMv * A.lowerBoundPct) / 100));
@@ -184,56 +218,81 @@
     } catch (e) {}
   }
 
-  // Build Calibration Timeline (5 reps of pedal press)
+  // Build Slow Calibration Timeline (3 slow reps)
   function buildCalibrationTimeline() {
     const list = [];
-    let t = 1.6;
+    let t = 3.0;
     list.push({
       type: 'ready', repIdx: 0, start: 0, end: t, dur: t,
-      label: `前 ${A.calReps} 次自动校准`, sub: '请按舒适力度踩油门，系统自动记录你的基准区间',
+      label: `准备开始 · 3 秒倒计时`, sub: '请按舒适力度缓慢下压脚尖，系统自动记录基准区间',
       color: '#0284c7', active: false, targetDeg: 0,
     });
     for (let i = 1; i <= A.calReps; i++) {
       list.push({
-        type: 'cal_press', repIdx: i, start: t, end: t + 2.5, dur: 2.5,
-        label: `校准第 ${i} / ${A.calReps} 次 · 踩油门`, sub: '脚尖平稳向下踩，保持舒适力度',
-        muscle: '小腿三头肌 · 基准采样', color: '#0ea5e9', active: true, targetDeg: -48,
-      });
-      t += 2.5;
-      list.push({
-        type: 'cal_rest', repIdx: i, start: t, end: t + 1.5, dur: 1.5,
-        label: '缓慢放松', sub: i < A.calReps ? '准备下一次校准' : '即将生成你的专属合格区间',
-        muscle: '', color: '#94a3b8', active: false, targetDeg: 0, calEnd: true,
+        type: 'cal_ramp', repIdx: i, start: t, end: t + 1.5, dur: 1.5,
+        label: `校准第 ${i} / ${A.calReps} 次 · 缓慢下压`, sub: '顺着节拍慢慢下压脚尖',
+        muscle: '小腿三头肌 · 基准采样', color: '#0ea5e9', active: true, targetDeg: -42,
       });
       t += 1.5;
+      list.push({
+        type: 'cal_press', repIdx: i, start: t, end: t + 3.0, dur: 3.0,
+        label: `校准第 ${i} / ${A.calReps} 次 · 稳稳保持`, sub: '保持舒适平稳力度',
+        muscle: '小腿三头肌 · 基准采样', color: '#0284c7', active: true, targetDeg: -42,
+      });
+      t += 3.0;
+      list.push({
+        type: 'cal_back', repIdx: i, start: t, end: t + 1.5, dur: 1.5,
+        label: '慢慢回位', sub: '脚尖缓慢抬回中立位',
+        muscle: '', color: '#64748b', active: false, targetDeg: 0,
+      });
+      t += 1.5;
+      list.push({
+        type: 'cal_rest', repIdx: i, start: t, end: t + 3.0, dur: 3.0,
+        label: '彻底放松', sub: i < A.calReps ? '松弛小腿，准备下一次' : '即将生成你的专属合格区间',
+        muscle: '', color: '#94a3b8', active: false, targetDeg: 0, calEnd: true,
+      });
+      t += 3.0;
     }
     A.timeline = list;
     A.totalDurSec = t;
   }
 
-  // Build Formal Single-Action Pedal Press Timeline (targetReps × holdSec + 2s relax)
+  // Build Slow 4-Stage Formal Timeline (1.5s press + holdSec + 1.5s release + relaxSec)
   function buildFormalTimeline() {
     const list = [];
-    let t = 1.8;
+    let t = 3.0;
     list.push({
       type: 'ready', repIdx: 0, start: 0, end: t, dur: t,
-      label: '正式训练开始', sub: `合格区间 ${A.rangeMinMv}–${A.rangeMaxMv} mV · 共 ${A.targetReps} 次`,
+      label: '准备开始 · 3 秒倒计时', sub: `合格区间 ${A.rangeMinMv}–${A.rangeMaxMv} mV · 共 ${A.targetReps} 次`,
       color: '#14b8a6', active: false, targetDeg: 0,
     });
-    const h = A.holdSec;
+    const h = Math.max(3, Math.min(8, Number(A.holdSec || 5)));
+    const rx = Math.max(3, Math.min(8, Number((getCfg() && getCfg().relaxSec) || 4)));
     for (let r = 1; r <= A.targetReps; r++) {
       list.push({
+        type: 'press_in', repIdx: r, start: t, end: t + 1.5, dur: 1.5,
+        label: `第 ${r} 次 · 缓慢下压`, sub: '脚尖慢慢向下压',
+        muscle: '小腿三头肌（腓肠肌/比目鱼肌）', color: '#14b8a6', active: true, targetDeg: -42,
+      });
+      t += 1.5;
+      list.push({
         type: 'plantar', repIdx: r, start: t, end: t + h, dur: h,
-        label: `第 ${r} 次 · 踩油门保持`, sub: `保持在 ${A.rangeMinMv}–${A.rangeMaxMv} mV 绿色合格区`,
-        muscle: '小腿三头肌（腓肠肌/比目鱼肌）', color: '#f97316', active: true, targetDeg: -50,
+        label: `第 ${r} 次 · 稳定保持`, sub: `保持在 ${A.rangeMinMv}–${A.rangeMaxMv} mV 绿色合格区`,
+        muscle: '小腿三头肌（腓肠肌/比目鱼肌）', color: '#10b981', active: true, targetDeg: -42,
       });
       t += h;
       list.push({
-        type: 'rest', repIdx: r, start: t, end: t + 2, dur: 2,
-        label: '缓慢放松回位', sub: r < A.targetReps ? `准备第 ${r + 1} 次踩油门` : '即将完成本组训练',
+        type: 'release_out', repIdx: r, start: t, end: t + 1.5, dur: 1.5,
+        label: '缓慢回位', sub: '控制脚尖慢慢抬回中立位',
+        muscle: '', color: '#38bdf8', active: false, targetDeg: 0,
+      });
+      t += 1.5;
+      list.push({
+        type: 'rest', repIdx: r, start: t, end: t + rx, dur: rx,
+        label: '彻底放松', sub: r < A.targetReps ? `小腿松弛，准备第 ${r + 1} 次` : '即将完成本组训练',
         muscle: '', color: '#94a3b8', active: false, targetDeg: 0, repEnd: true,
       });
-      t += 2;
+      t += rx;
     }
     A.timeline = list;
     A.totalDurSec = t;
@@ -405,7 +464,7 @@
     }
     if ($('ckRingSub')) {
       $('ckRingSub').textContent = totalTodayReps > 0
-        ? `今日已累计完成 ${totalTodayReps} 次踩油门`
+        ? `今日已累计完成 ${totalTodayReps} 次脚尖下压`
         : '每日 4 个时段，规律完成更有效';
     }
     if (!wrap) return;
@@ -519,8 +578,8 @@
     $('ankLiveSets').textContent = `00 / ${A.targetReps} 次 · 合格 0`;
     $('ankLivePhase').textContent = `合格区 ${A.rangeMinMv}–${A.rangeMaxMv} mV`;
     speakCue(fromSkip
-      ? `沿用个人基准区间，正式开始 ${A.targetReps} 次踩油门训练`
-      : `5 次校准完成，你的合格区间已生成，正式开始 ${A.targetReps} 次踩油门训练`);
+      ? `沿用个人基准区间，正式开始 ${A.targetReps} 次脚尖下压训练`
+      : `5 次校准完成，你的合格区间已生成，正式开始 ${A.targetReps} 次脚尖下压训练`);
   }
 
   function startAnkleSession(mode, skipCalDirectly) {
@@ -571,7 +630,7 @@
       buildCalibrationTimeline();
       $('ankLiveSets').textContent = `校准 0 / ${A.calReps} 次`;
       $('ankLivePhase').textContent = `前 ${A.calReps} 次自动校准`;
-      speakCue(`请先做 ${A.calReps} 次舒适力度的踩油门动作，自动建立个人合格区间`);
+      speakCue(`请先做 ${A.calReps} 次舒适力度的脚尖下压动作，自动建立个人合格区间`);
     }
 
     A.lastRafMs = performance.now();
@@ -622,6 +681,9 @@
             completedReps: finalDone,
             setsCompleted: finalDone,
             qualifiedReps: qualReps,
+            underReps: A.underReps || 0,
+            overReps: A.overReps || 0,
+            relaxFailReps: A.relaxFailReps || 0,
             complianceRate: rate,
             baselineMv: A.personalBaseMv,
             rangeMinMv: A.rangeMinMv,
@@ -629,7 +691,9 @@
             avgRmsMv: avgRms,
             maxRmsMv: maxRms,
             alertCount: A.alertCount,
+            envelopeCurve: A.curveSamples || [],
             durationSec: durSec,
+            source: srcMode,
             sourceMode: srcMode,
           }),
         }).then((r) => r.json());
@@ -703,7 +767,7 @@
     ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
     ctx.textAlign = 'left';
-    const posTag = A.posture === 'standing' ? '站姿踩踏' : '卧姿踩油门';
+    const posTag = A.posture === 'standing' ? '站姿踩踏' : '卧姿脚尖下压';
     ctx.fillText(`${isRight ? '右脚 R' : '左脚 L'} · ${posTag}`, 26, yTop + 20);
 
     ctx.save();
@@ -766,7 +830,7 @@
     ctx.textAlign = 'right';
     ctx.font = '900 15px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillStyle = phase.active ? phase.color : (isDark ? '#e2e8f0' : '#0f172a');
-    const degTxt = phase.active ? `↓ 踩油门 ${Math.max(0, Math.round(-A.footAngleDeg))}° / 50°` : '中立位放松';
+    const degTxt = phase.active ? `↓ 脚尖下压 ${Math.max(0, Math.round(-A.footAngleDeg))}° / 50°` : '中立位放松';
     ctx.fillText(degTxt, rightX, yTop + h * 0.42);
 
     ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
@@ -852,7 +916,7 @@
       ctx.textAlign = 'center';
       ctx.font = '900 14px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(item.type === 'cal_press' ? `校准 ${item.repIdx}/${A.calReps}` : `↓ 踩油门 #${item.repIdx}`, laneX + laneW / 2, midY);
+      ctx.fillText(item.type === 'cal_press' ? `校准 ${item.repIdx}/${A.calReps}` : `↓ 脚尖下压 #${item.repIdx}`, laneX + laneW / 2, midY);
       if (isNow) {
         const rem = Math.max(0, item.end - A.elapsedSec).toFixed(1);
         ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
@@ -993,7 +1057,7 @@
     let cueColor = '#64748b';
     if (phase.active) {
       if (A.stage === 'calibrating') {
-        cue = A.smoothRms >= 15 ? '✓ 正在采样你的发力基准' : '请平稳向下踩油门';
+        cue = A.smoothRms >= 15 ? '✓ 正在采样你的发力基准' : '请平稳向下脚尖下压';
         cueColor = A.smoothRms >= 15 ? '#0284c7' : '#d97706';
       } else if (overRedline || A.smoothRms > A.rangeMaxMv) {
         cue = '超出上限 · 稍轻一点';
@@ -1095,6 +1159,23 @@
       A.alertCount += 1;
       if (b && b.playSfx) b.playSfx('warn');
       if (navigator.vibrate) try { navigator.vibrate([180, 60, 180]); } catch (e) {}
+      try {
+        fetch('/api/alerts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patientId: getPid(),
+            deviceId: bleOn ? 'AAW-H5-BLE' : 'H5-SIM',
+            deviceName: 'H5 足踝训练',
+            level: 'danger',
+            rmsMv: Math.round(A.smoothRms * 10) / 10,
+            peakMv: Math.round(A.smoothRms * 10) / 10,
+            thresholdMv: dangerMv,
+            sustainMs: 300,
+            source: bleOn ? 'ble' : 'simulator',
+          }),
+        }).catch(() => {});
+      } catch (e) {}
     }
 
     // Phase transition handling
@@ -1110,7 +1191,8 @@
         A.completedReps += 1;
         const ratio = A.curRepFrames > 0 ? (A.curRepInRange / A.curRepFrames) : 0;
         const meanRms = A.curRepFrames > 0 ? (A.curRepSum / A.curRepFrames) : 0;
-        if (ratio >= 0.45) {
+        const minRatio = A.minInRangeRatio || 0.6;
+        if (ratio >= minRatio) {
           A.qualifiedReps += 1;
           A.combo += 1;
           A.judgeText = `✓ 第 ${A.completedReps} 次合格`;
@@ -1118,24 +1200,40 @@
           if (b && b.playSfx) b.playSfx('star');
         } else {
           A.combo = 0;
-          A.judgeText = meanRms < A.rangeMinMv ? `第 ${A.completedReps} 次偏低` : `第 ${A.completedReps} 次超上限`;
-          A.judgeColor = meanRms < A.rangeMinMv ? '#f59e0b' : '#ef4444';
+          if (meanRms < A.rangeMinMv) {
+            A.underReps = (A.underReps || 0) + 1;
+            A.judgeText = '再加一点劲';
+            A.judgeColor = '#f59e0b';
+          } else {
+            A.overReps = (A.overReps || 0) + 1;
+            A.judgeText = '用力偏猛 · 轻一点';
+            A.judgeColor = '#ef4444';
+          }
         }
         A.judgeAlpha = 1;
         A.curRepFrames = 0;
         A.curRepInRange = 0;
         A.curRepSum = 0;
         $('ankLiveSets').textContent = `${String(A.completedReps).padStart(2, '0')} / ${A.targetReps} 次 · 合格 ${A.qualifiedReps}`;
+      } else if (prev && prev.type === 'rest') {
+        if ((A.restFrames || 0) > 4 && ((A.restHighFrames || 0) / A.restFrames) >= 0.5) {
+          A.relaxFailReps = (A.relaxFailReps || 0) + 1;
+          A.judgeText = '记得完全放松哦';
+          A.judgeColor = '#f59e0b';
+          A.judgeAlpha = 1;
+        }
+        A.restFrames = 0;
+        A.restHighFrames = 0;
       }
 
       // Voice coaching on new phase
       if (phase.type === 'cal_press') {
-        speakCue(`第 ${phase.repIdx} 次，踩下去`);
+        speakCue(`第 ${phase.repIdx} 次，脚尖慢慢下压`);
         if (b && b.playSfx) b.playSfx('tap');
       } else if (phase.type === 'cal_rest') {
         speakCue('放松');
       } else if (phase.type === 'plantar') {
-        speakCue(`第 ${phase.repIdx} 次，踩下去，保持`);
+        speakCue(`第 ${phase.repIdx} 次，脚尖慢慢下压，保持`);
         if (b && b.playSfx) b.playSfx('tap');
       } else if (phase.type === 'rest') {
         speakCue('缓慢放松');

@@ -64,24 +64,6 @@
         </view>
       </picker>
     </view>
-    <view class="cell-sep"></view>
-    <view class="ios-cell stage-cell">
-      <view class="stage-top">
-        <text class="cell-lbl">训练强度</text>
-        <text class="stage-desc">{{ stageDesc }}</text>
-      </view>
-      <view class="ios-seg">
-        <view
-          wx:for="{{ stages }}"
-          wx:key="id"
-          class="seg-opt {{ presetId === item.id ? 'active' : '' }}"
-          data-id="{{ item.id }}"
-          data-label="{{ item.stage }}"
-          data-desc="{{ item.desc }}"
-          bindtap="onSelectStage"
-        >{{ item.short }}</view>
-      </view>
-    </view>
   </view>
 
   <block wx:if="{{ hasExisting }}">

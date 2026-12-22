@@ -51,9 +51,13 @@ function setApiBase(url) {
 
 function getPatientId() {
   try {
-    return wx.getStorageSync(STORAGE_KEYS.PATIENT_ID) || 'P001';
+    const saved = wx.getStorageSync(STORAGE_KEYS.PATIENT_ID);
+    if (saved) return saved;
+    const guestId = `G${Date.now().toString(36).slice(-4).toUpperCase()}${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+    wx.setStorageSync(STORAGE_KEYS.PATIENT_ID, guestId);
+    return guestId;
   } catch (e) {
-    return 'P001';
+    return 'default';
   }
 }
 

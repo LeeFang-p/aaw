@@ -283,7 +283,7 @@
 .chk-mark {
   color: #ffffff;
   font-size: 22rpx;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .agree-txt {

@@ -139,7 +139,7 @@
 .fit-heading {
   color: #17181c;
   font-size: 34rpx;
-  font-weight: 800;
+  font-weight: 600;
   margin-bottom: 24rpx;
 }
 .fit-board .play-big-btn {
@@ -162,7 +162,7 @@
   background: linear-gradient(180deg, #ff9f1c 0%, #f05a00 100%);
   color: #ffffff;
   font-size: 36rpx;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 3rpx;
   padding: 12rpx 54rpx;
   border-radius: 999rpx;
@@ -211,7 +211,7 @@
 
 .hero-main-title {
   font-size: 38rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #ffffff;
   letter-spacing: -0.5rpx;
   line-height: 1.15;
@@ -302,7 +302,7 @@
 
 .pause-title {
   font-size: 36rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1d1d1f;
   margin-bottom: 24rpx;
 }
@@ -333,7 +333,7 @@
 
 .pm-val {
   font-size: 42rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1d1d1f;
   font-variant-numeric: tabular-nums;
 }
@@ -448,13 +448,13 @@
 
 .vsr-side { flex: 1; text-align: center; }
 .vsr-lbl { display: block; font-size: 21rpx; font-weight: 600; color: #8e8e93; }
-.vsr-val { display: block; font-size: 46rpx; font-weight: 800; margin-top: 2rpx; font-variant-numeric: tabular-nums; }
+.vsr-val { display: block; font-size: 46rpx; font-weight: 600; margin-top: 2rpx; font-variant-numeric: tabular-nums; }
 .vsr-side.me .vsr-val { color: #007aff; }
 .vsr-side.opp .vsr-val { color: #ff9500; }
 .vsr-mid {
   width: 60rpx; height: 60rpx; border-radius: 50%;
   background: #e5e7eb; color: #374151;
-  font-size: 23rpx; font-weight: 800;
+  font-size: 23rpx; font-weight: 600;
   display: flex; align-items: center; justify-content: center;
 }
 
@@ -467,7 +467,7 @@
 
 .sp-val {
   font-size: 68rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #1d1d1f;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -662,7 +662,7 @@
   background: linear-gradient(180deg, #facc15, #f59e0b);
   color: #ffffff;
   font-size: 18rpx;
-  font-weight: 900;
+  font-weight: 700;
   padding: 2rpx 14rpx;
   border-radius: 999rpx;
   box-shadow: 0 3rpx 8rpx rgba(245, 158, 11, 0.45);
@@ -749,7 +749,7 @@
 
 .pc-title {
   font-size: 25rpx;
-  font-weight: 900;
+  font-weight: 700;
   color: #15803d;
 }
 
@@ -758,7 +758,7 @@
 
 .pc-mv {
   font-size: 23rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #15803d;
   background: #dcfce7;
   padding: 4rpx 14rpx;
@@ -767,7 +767,7 @@
 
 .pc-badge-warn {
   font-size: 20rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #b45309;
   background: #fef3c7;
   padding: 4rpx 12rpx;
@@ -776,7 +776,7 @@
 
 .pc-reconn {
   font-size: 22rpx;
-  font-weight: 800;
+  font-weight: 600;
   color: #ffffff;
   background: #007aff;
   padding: 6rpx 18rpx;
@@ -807,7 +807,7 @@
   background: #f59e0b;
   color: #ffffff;
   font-size: 19rpx;
-  font-weight: 900;
+  font-weight: 700;
   flex-shrink: 0;
 }
 

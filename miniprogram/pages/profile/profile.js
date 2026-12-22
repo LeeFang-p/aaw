@@ -138,7 +138,8 @@ Page({
 
   onMusclePick(e) {
     const idx = Number(e.detail.value || 0);
-    this.setData({ muscleIndex: idx, muscle: MUSCLE_OPTIONS[idx] || MUSCLE_OPTIONS[0] });
+    const list = (this.data.muscleOptions && this.data.muscleOptions.length) ? this.data.muscleOptions : MUSCLE_OPTIONS;
+    this.setData({ muscleIndex: idx, muscle: list[idx] || list[0] });
   },
 
   onSelectStage(e) {
@@ -193,8 +194,8 @@ Page({
             nickName: this.data.nickName || name,
             realName: name,
             muscle: this.data.muscle || MUSCLE_OPTIONS[0],
-            stage: this.data.stageLabel,
-            presetId: this.data.presetId,
+            stage: '标准康复',
+            presetId: 'mid_endurance',
             agreedPrivacy: true,
           });
           wx.hideLoading();

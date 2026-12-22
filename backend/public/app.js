@@ -15,8 +15,8 @@
   const { ElMessage } = ElementPlus;
 
   const GAME_MAP = {
-    ankle_keep: { name: '踝泵 Keep 跟练', tag: 'success' },
-    ankle_beat: { name: '踝泵节奏律动', tag: 'primary' },
+    ankle_keep: { name: '足踝训练 · 锻炼模式', tag: 'success' },
+    ankle_beat: { name: '足踝训练 · 节奏模式', tag: 'primary' },
     raiden: { name: '雷电战机', tag: 'primary' },
     dino: { name: '快跑小恐龙', tag: 'success' },
     cruise: { name: '晴空热气球', tag: 'warning' },
@@ -27,6 +27,7 @@
 
   const MENU_TITLES = {
     overview: '数据总览',
+    recovery: '个人恢复效果',
     patients: '训练用户档案',
     sessions: '训练记录明细',
     alerts: '安全红线告警',
@@ -38,6 +39,7 @@
 
   const MENU_GROUPS = {
     overview: '训练数据中心',
+    recovery: '训练数据中心',
     sessions: '训练数据中心',
     patients: '用户与安全监测',
     alerts: '用户与安全监测',
@@ -1119,15 +1121,26 @@
         redlineEnabled: true,
         lowerBoundPct: 70,
         upperBoundPct: 130,
-        calibrationReps: 5,
+        calibrationReps: 3,
         targetReps: 20,
-        holdSec: 4,
+        holdSec: 5,
+        relaxSec: 4,
         maxDisplayMv: 350,
         workSec: 5,
         restSec: 5,
         sessionGoalSec: 120,
         sustainDurationMs: 300,
         cooldownMs: 2500,
+        lowerBoundPct: 70,
+        upperBoundPct: 130,
+        calibrationReps: 3,
+        targetReps: 20,
+        holdSec: 5,
+        relaxSec: 4,
+        minInRangeRatio: 60,
+        relaxBoundPct: 30,
+        rampGraceMs: 500,
+        inactiveWarnDays: 2,
         autoPauseOnDanger: false,
         alertAudio: true,
         alertVibrate: true,
@@ -1179,6 +1192,16 @@
           warningThresholdMv: Number(c.warningThresholdMv || 180),
           dangerThresholdMv: Number(c.dangerThresholdMv || 260),
           redlineEnabled: c.redlineEnabled !== false,
+          lowerBoundPct: Number(c.lowerBoundPct || 70),
+          upperBoundPct: Number(c.upperBoundPct || 130),
+          calibrationReps: Number(c.calibrationReps || 3),
+          targetReps: Number(c.targetReps || 20),
+          holdSec: Number(c.holdSec || 5),
+          relaxSec: Number(c.relaxSec || 4),
+          minInRangeRatio: Number(c.minInRangeRatio !== undefined ? c.minInRangeRatio : 60),
+          relaxBoundPct: Number(c.relaxBoundPct !== undefined ? c.relaxBoundPct : 30),
+          rampGraceMs: Number(c.rampGraceMs !== undefined ? c.rampGraceMs : 500),
+          inactiveWarnDays: Number(c.inactiveWarnDays !== undefined ? c.inactiveWarnDays : 2),
           maxDisplayMv: Number(c.maxDisplayMv || 350),
           workSec: Number(c.workSec || 5),
           restSec: Number(c.restSec || 5),
@@ -1571,10 +1594,133 @@
         return '#ff3b30';
       }
 
+      // ---- Personal Recovery Analytics ----
+      const configMoreOpen = ref([]);
+      const recoveryLoading = ref(false);
+      const recoveryQuery = reactive({ days: 7, source: 'ble', keyword: '' });
+      const recoverySummary = reactive({
+        totalPatients: 0,
+        needAttentionCount: 0,
+        inactiveCount: 0,
+        improvingCount: 0,
+        avgRecoveryScore: 0,
+      });
+      const recoveryItems = ref([]);
+      const filteredRecoveryItems = computed(() => {
+        const kw = (recoveryQuery.keyword || '').trim().toLowerCase();
+        if (!kw) return recoveryItems.value;
+        return recoveryItems.value.filter((x) =>
+          (x.name || '').toLowerCase().includes(kw) ||
+          (x.patientId || '').toLowerCase().includes(kw) ||
+          (x.ward || '').toLowerCase().includes(kw)
+        );
+      });
+
+      const recoveryDrawerVisible = ref(false);
+      const recoveryDetailLoading = ref(false);
+      const recoveryDetail = ref(null);
+      const recoveryTrendChartRef = ref(null);
+      const recoveryCompareChartRef = ref(null);
+      let recoveryTrendChart = null;
+      let recoveryCompareChart = null;
+
+      async function loadRecoveryList() {
+        recoveryLoading.value = true;
+        try {
+          const qs = `days=${recoveryQuery.days}&source=${encodeURIComponent(recoveryQuery.source)}`;
+          const res = await fetch(`/api/analytics/patients?${qs}`).then((r) => r.json());
+          if (res && res.ok) {
+            Object.assign(recoverySummary, res.summary || {});
+            recoveryItems.value = res.items || [];
+          }
+        } catch (e) {
+          ElMessage.error('加载恢复效果统计失败');
+        } finally {
+          recoveryLoading.value = false;
+        }
+      }
+
+      async function openRecoveryDrawer(patientId) {
+        recoveryDrawerVisible.value = true;
+        recoveryDetailLoading.value = true;
+        try {
+          const days = Math.max(14, Number(recoveryQuery.days || 14));
+          const qs = `days=${days}&source=${encodeURIComponent(recoveryQuery.source)}`;
+          const res = await fetch(`/api/analytics/patients/${encodeURIComponent(patientId)}?${qs}`).then((r) => r.json());
+          if (res && res.ok) {
+            recoveryDetail.value = res;
+            await nextTick();
+            renderRecoveryCharts();
+          } else {
+            ElMessage.error((res && res.error) || '加载单人报告失败');
+          }
+        } finally {
+          recoveryDetailLoading.value = false;
+        }
+      }
+
+      function renderRecoveryCharts() {
+        const d = recoveryDetail.value;
+        if (!d) return;
+        if (recoveryTrendChartRef.value) {
+          if (recoveryTrendChart) recoveryTrendChart.dispose();
+          recoveryTrendChart = echarts.init(recoveryTrendChartRef.value);
+          const dates = (d.dailySeries || []).map((x) => x.date);
+          const comps = (d.dailySeries || []).map((x) => x.avgCompliance);
+          const bases = (d.dailySeries || []).map((x) => x.avgBaselineMv);
+          recoveryTrendChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['合格率(%)', '肌力基准(mV)'], top: 0 },
+            grid: { left: 42, right: 44, top: 34, bottom: 26 },
+            xAxis: { type: 'category', data: dates },
+            yAxis: [
+              { type: 'value', name: '%', min: 0, max: 100 },
+              { type: 'value', name: 'mV', min: 0 },
+            ],
+            series: [
+              { name: '合格率(%)', type: 'line', smooth: true, connectNulls: true, data: comps, itemStyle: { color: '#16a34a' }, areaStyle: { color: 'rgba(22,163,74,0.08)' } },
+              { name: '肌力基准(mV)', type: 'line', yAxisIndex: 1, smooth: true, connectNulls: true, data: bases, itemStyle: { color: '#0071e3' } },
+            ],
+          });
+        }
+        if (recoveryCompareChartRef.value && d.curveCompare && d.curveCompare.latest) {
+          if (recoveryCompareChart) recoveryCompareChart.dispose();
+          recoveryCompareChart = echarts.init(recoveryCompareChartRef.value);
+          const latest = d.curveCompare.latest.curve || [];
+          const first = d.curveCompare.first ? (d.curveCompare.first.curve || []) : [];
+          const len = Math.max(latest.length, first.length);
+          const xData = Array.from({ length: len }, (_, i) => i + 1);
+          const series = [
+            { name: `最近一次 (${d.curveCompare.latest.complianceRate}%)`, type: 'line', smooth: true, showSymbol: false, data: latest, itemStyle: { color: '#0071e3' } },
+          ];
+          if (first.length) {
+            series.unshift({
+              name: `首次记录 (${d.curveCompare.first.complianceRate}%)`,
+              type: 'line',
+              smooth: true,
+              showSymbol: false,
+              lineStyle: { type: 'dashed' },
+              data: first,
+              itemStyle: { color: '#94a3b8' },
+            });
+          }
+          recoveryCompareChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { top: 0 },
+            grid: { left: 42, right: 16, top: 34, bottom: 24 },
+            xAxis: { type: 'category', data: xData },
+            yAxis: { type: 'value', name: 'mV' },
+            series,
+          });
+        }
+      }
+
       // Watchers
       watch(activeMenu, (val) => {
         if (val === 'overview') {
           setTimeout(renderOverviewCharts, 60);
+        } else if (val === 'recovery') {
+          loadRecoveryList();
         } else if (val === 'dictionaries') {
           loadDictionaries();
         }
@@ -1739,10 +1885,25 @@
         configSaving,
         configUpdatedAt,
         configForm,
+        configMoreOpen,
         zonePercents,
         loadTargetConfig,
         applyPreset,
         saveConfig,
+
+        // Recovery Analytics
+        recoveryLoading,
+        recoveryQuery,
+        recoverySummary,
+        recoveryItems,
+        filteredRecoveryItems,
+        recoveryDrawerVisible,
+        recoveryDetailLoading,
+        recoveryDetail,
+        recoveryTrendChartRef,
+        recoveryCompareChartRef,
+        loadRecoveryList,
+        openRecoveryDrawer,
 
         // Charts & Helpers
         trendMetric,
