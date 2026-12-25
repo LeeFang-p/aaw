@@ -115,6 +115,7 @@ Page({
     ankleActiveSong: { id: 'edm', name: '动感电音 · EDM', bpm: '141 BPM', stars: '★★★★☆', diff: '经典电音', desc: '免版税电音节拍 · 单脚踩点震动打击', icon: '♪', grad: 'linear-gradient(135deg, #22d3ee, #6366f1)' },
     bgmMuted: false,
     showHomePrefs: false,
+    showUserGuide: false,
     showLegacyGames: false,
     anklePlans: [
       { id: 'p10', title: '轻享热身组', reps: 10, est: '约2.5分钟', badge: '入门热身', desc: '适合初次体验或晨起唤醒', accent: '#0284c7', soft: '#f0f9ff', dark: '#0369a1' },
@@ -1012,7 +1013,7 @@ Page({
     this._acNavTimer = setTimeout(() => {
       this._acNavTimer = null;
       this.setData({ showAutoCheck: false });
-      this._safeNavigate(`/pages/game/game?mode=${targetMode}`);
+      this._safeNavigate(`/pkg_game/pages/game/game?mode=${targetMode}`);
     }, 340);
   },
 
@@ -1088,7 +1089,7 @@ Page({
     bleManager.cancelCalibration('autocheck');
     this._pendingGameMode = '';
     this.setData({ showAutoCheck: false });
-    this._safeNavigate(`/pages/game/game?mode=${mode}`);
+    this._safeNavigate(`/pkg_game/pages/game/game?mode=${mode}`);
   },
 
   onCancelAutoCheck() {
@@ -1114,7 +1115,7 @@ Page({
       return;
     }
     if (bleManager.mode === 'simulator') {
-      this._safeNavigate(`/pages/game/game?mode=${gameMode}`);
+      this._safeNavigate(`/pkg_game/pages/game/game?mode=${gameMode}`);
       return;
     }
     // 真实蓝牙模式：自动检测（带进度条）→ 成功自动进游戏，失败才展示提示卡片
@@ -1277,7 +1278,9 @@ Page({
   },
 
   toggleAnkleVoice() {
-    this.setData({ ankleVoiceOn: this.data.ankleVoiceOn === false });
+    const next = this.data.ankleVoiceOn === false;
+    sound.setVoiceEnabled(next);
+    this.setData({ ankleVoiceOn: next });
   },
 
   setBeatReps(e) {
@@ -1313,11 +1316,14 @@ Page({
     const ds = e.currentTarget.dataset || {};
     const m = ds.mode === 'beat' ? 'beat' : 'keep';
     const sets = ds.reps || ds.sets || 20;
-    this._safeNavigate(`/pages/ankle/ankle?mode=${m}&foot=${this.data.ankleFoot}&sets=${sets}&hold=${this.data.ankleHoldSec || 4}&posture=${this.data.anklePosture || 'lying'}`);
+    const voiceFlag = this.data.ankleVoiceOn !== false ? 1 : 0;
+    this._safeNavigate(`/pages/ankle/ankle?mode=${m}&foot=${this.data.ankleFoot}&sets=${sets}&hold=${this.data.ankleHoldSec || 6}&posture=${this.data.anklePosture || 'lying'}&voice=${voiceFlag}`);
   },
 
   openHomePrefs() { this.setData({ showHomePrefs: true }); },
   closeHomePrefs() { this.setData({ showHomePrefs: false }); },
+  openUserGuide() { this.setData({ showUserGuide: true }); },
+  closeUserGuide() { this.setData({ showUserGuide: false }); },
 
   goProfile() {
     this._safeNavigate('/pages/profile/profile');

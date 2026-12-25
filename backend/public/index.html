@@ -110,10 +110,11 @@
           <el-sub-menu index="group-clinical">
             <template #title>
               <el-icon><User /></el-icon>
-              <span>用户与安全监测</span>
+              <span>用户管理</span>
             </template>
             <el-menu-item index="patients">训练用户档案</el-menu-item>
-            <el-menu-item index="alerts">
+            <!-- 旧版独立安全红线告警处理中心暂隐藏保留（改为仅静默记录） -->
+            <el-menu-item v-if="false" index="alerts">
               <div class="menu-title-row">
                 <span>安全红线告警</span>
                 <span v-if="metrics.unackAlerts > 0" class="apple-pill-badge">{{ metrics.unackAlerts }}</span>
@@ -126,8 +127,9 @@
               <el-icon><Setting /></el-icon>
               <span>方案与系统管理</span>
             </template>
-            <el-menu-item index="config">肌电安全阈值</el-menu-item>
-            <el-menu-item index="game-config">游戏与难度参数</el-menu-item>
+            <el-menu-item index="config">训练与打卡参数</el-menu-item>
+            <!-- 旧版 5 款小游戏参数入口暂隐藏保留 -->
+            <el-menu-item v-if="false" index="game-config">游戏与难度参数</el-menu-item>
             <el-menu-item index="dictionaries">基础字典维护</el-menu-item>
             <el-menu-item index="admin-users">系统账号管理</el-menu-item>
           </el-sub-menu>
@@ -155,6 +157,7 @@
 
           <div class="header-right">
             <span class="sync-time">同步于 {{ lastSyncText }}</span>
+            <el-button size="small" plain @click="guideDialogVisible = true">操作指引</el-button>
             <el-button size="small" plain @click="openH5Game">打开 H5 游戏端</el-button>
             <el-switch v-model="autoRefresh" inline-prompt active-text="自动刷新" inactive-text="手动" />
             <el-button type="primary" plain size="small" :loading="loading" @click="refreshAll">
@@ -214,11 +217,11 @@
               <el-col :xs="12" :sm="12" :md="6">
                 <el-card shadow="never" class="page-card kpi-card">
                   <div class="kpi-top">
-                    <span class="kpi-label">待处理红线告警</span>
+                    <span class="kpi-label">超红线记录</span>
                     <span class="kpi-icon" style="background:rgba(255,59,48,0.1);color:#d70015;"><el-icon><Warning /></el-icon></span>
                   </div>
-                  <div class="kpi-value" :class="{ 'txt-danger': metrics.unackAlerts > 0 }">{{ metrics.unackAlerts }}</div>
-                  <div class="kpi-sub">历史累计 {{ metrics.totalAlerts }} 条记录</div>
+                  <div class="kpi-value">{{ metrics.totalAlerts }}</div>
+                  <div class="kpi-sub">训练中超限仅静默记录</div>
                 </el-card>
               </el-col>
             </el-row>
@@ -258,7 +261,7 @@
                 <el-card shadow="never" class="page-card">
                   <template #header>
                     <div class="chart-card-head">
-                      <span class="toolbar-title">训练游戏模式占比</span>
+                      <span class="toolbar-title">训练模式占比</span>
                     </div>
                   </template>
                   <div ref="modeChartRef" class="chart-box"></div>
@@ -266,7 +269,8 @@
               </el-col>
             </el-row>
 
-            <el-card shadow="never" class="page-card">
+            <!-- 旧版最新安全红线动态核查卡片暂隐藏保留（改为仅静默记录） -->
+            <el-card v-if="false" shadow="never" class="page-card">
               <template #header>
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                   <span class="toolbar-title">最新安全红线动态</span>
@@ -310,19 +314,14 @@
                 <el-form-item label="关键词">
                   <el-input
                     v-model="patientQuery.keyword"
-                    placeholder="搜索编号 / 姓名 / 康复肌群"
+                    placeholder="搜索编号 / 姓名 / 训练部位"
                     clearable
                     style="width: 240px;"
                     prefix-icon="Search"
                   />
                 </el-form-item>
-                <el-form-item label="康复阶段">
-                  <el-select v-model="patientQuery.stage" style="width: 170px;">
-                    <el-option label="全部阶段" value="all" />
-                    <el-option v-for="st in stageOptions" :key="st" :label="st" :value="st" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="告警状态">
+                <!-- 旧版告警状态筛选暂隐藏保留 -->
+                <el-form-item v-if="false" label="告警状态">
                   <el-select v-model="patientQuery.alertFilter" style="width: 140px;">
                     <el-option label="全部" value="all" />
                     <el-option label="存在告警" value="has_alert" />
@@ -342,58 +341,50 @@
                   <el-tag type="info" size="small">共 {{ filteredPatients.length }} 人</el-tag>
                 </div>
                 <div class="toolbar-right">
-                  <el-button type="primary" @click="openCreateDialog">
+                  <span class="txt-muted" style="font-size:12px;">患者在小程序建档后自动同步，医生可点击「补充档案」完善信息</span>
+                  <!-- 旧版手动新增患者入口暂隐藏保留（避免与小程序微信建档产生重复编号） -->
+                  <el-button v-if="false" type="primary" @click="openCreateDialog">
                     <el-icon style="margin-right:4px;"><Plus /></el-icon>新增患者档案
                   </el-button>
                 </div>
               </div>
 
               <el-table :data="pagedPatients" stripe class="apple-table" style="width: 100%;" :default-sort="{ prop: 'id', order: 'ascending' }">
-                <el-table-column prop="id" label="编号" min-width="95" sortable fixed="left">
+                <el-table-column prop="id" label="编号" width="90" sortable>
                   <template #default="{ row }"><strong>{{ row.id }}</strong></template>
                 </el-table-column>
-                <el-table-column prop="name" label="姓名" min-width="110" fixed="left" />
-                <el-table-column prop="ward" label="病房 / 护理单元" min-width="135" show-overflow-tooltip>
+                <el-table-column prop="name" label="姓名" min-width="105" />
+                <el-table-column prop="muscle" label="训练部位" min-width="150" show-overflow-tooltip>
                   <template #default="{ row }">
-                    <el-tag v-if="row.ward" size="small" type="info" effect="light">{{ row.ward }}</el-tag>
-                    <span v-else class="txt-muted">默认单元</span>
+                    <span>{{ row.muscle || '足踝肌群' }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="muscle" label="康复部位 / 肌群" min-width="190" show-overflow-tooltip />
-                <el-table-column prop="stage" label="术后阶段" min-width="150" show-overflow-tooltip>
-                  <template #default="{ row }">
-                    <el-tag size="small" effect="plain">{{ row.stage || '未填写' }}</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="dangerThresholdMv" label="激活下限 / 安全红线" min-width="175" sortable>
-                  <template #default="{ row }">
-                    <span class="num-mono">{{ row.targetMinMv }} / <span class="txt-danger">{{ row.dangerThresholdMv }} mV</span></span>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="sessionCount" label="训练次数" min-width="105" sortable align="center" />
-                <el-table-column prop="avgCompliance" label="平均达标率" min-width="160" sortable>
+                <el-table-column prop="sessionCount" label="训练次数" width="105" sortable align="center" />
+                <el-table-column prop="avgCompliance" label="平均达标率" min-width="155" sortable>
                   <template #default="{ row }">
                     <el-progress :percentage="row.avgCompliance || 0" :color="complianceColor(row.avgCompliance)" :stroke-width="8" />
                   </template>
                 </el-table-column>
-                <el-table-column prop="alertCount" label="告警数" min-width="95" sortable align="center">
+                <el-table-column prop="alertCount" label="超限次数" width="98" sortable align="center">
                   <template #default="{ row }">
                     <el-tag v-if="row.alertCount > 0" type="danger" size="small">{{ row.alertCount }}</el-tag>
                     <span v-else class="txt-muted">0</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="最近训练" min-width="170">
+                <el-table-column label="最近训练" min-width="160">
                   <template #default="{ row }">
                     <span class="num-mono txt-muted">{{ formatTime(row.lastSessionAt) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="220" fixed="right" align="center">
+                <el-table-column label="操作" width="270" align="center">
                   <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click="openEditPatientDialog(row)">补充档案</el-button>
+                    <el-divider direction="vertical" />
                     <el-button link type="success" size="small" @click="openRecoveryDrawer(row.id)">恢复报告</el-button>
                     <el-divider direction="vertical" />
                     <el-button link type="primary" size="small" @click="jumpToPatientSessions(row.id)">训练记录</el-button>
                     <el-divider direction="vertical" />
-                    <el-button link type="primary" size="small" @click="jumpToPatientConfig(row.id)">参数处方</el-button>
+                    <el-button link type="primary" size="small" @click="jumpToPatientConfig(row.id)">参数</el-button>
                   </template>
                 </el-table-column>
               </el-table>
@@ -413,57 +404,57 @@
 
           <!-- ==================== 1b. 个人恢复效果统计 ==================== -->
           <template v-if="activeMenu === 'recovery'">
-            <el-row :gutter="16" style="margin-bottom: 16px;">
+            <el-row :gutter="14" style="margin-bottom: 14px;">
               <el-col :xs="12" :sm="6">
-                <el-card shadow="never" class="kpi-card">
-                  <div class="kpi-head"><span class="kpi-label">评估患者总数</span></div>
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">评估人数</span></div>
                   <div class="kpi-value">{{ recoverySummary.totalPatients }}</div>
-                  <div class="kpi-sub">平均恢复分 {{ recoverySummary.avgRecoveryScore }} 分</div>
+                  <div class="kpi-sub">均分 {{ recoverySummary.avgRecoveryScore }}</div>
                 </el-card>
               </el-col>
               <el-col :xs="12" :sm="6">
-                <el-card shadow="never" class="kpi-card">
-                  <div class="kpi-head"><span class="kpi-label">进步明显</span></div>
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">达标良好</span></div>
                   <div class="kpi-value txt-safe">{{ recoverySummary.improvingCount }}</div>
-                  <div class="kpi-sub">合格率≥85% 且零告警</div>
+                  <div class="kpi-sub">合格率 ≥ 85%</div>
                 </el-card>
               </el-col>
               <el-col :xs="12" :sm="6">
-                <el-card shadow="never" class="kpi-card">
-                  <div class="kpi-head"><span class="kpi-label">久未训练</span></div>
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">久未训练</span></div>
                   <div class="kpi-value" style="color:#d97706;">{{ recoverySummary.inactiveCount }}</div>
-                  <div class="kpi-sub">建议提醒按时打卡</div>
+                  <div class="kpi-sub">近期无记录</div>
                 </el-card>
               </el-col>
               <el-col :xs="12" :sm="6">
-                <el-card shadow="never" class="kpi-card">
-                  <div class="kpi-head"><span class="kpi-label">需重点关注</span></div>
+                <el-card shadow="never" class="page-card kpi-card">
+                  <div class="kpi-top"><span class="kpi-label">需关注</span></div>
                   <div class="kpi-value txt-danger">{{ recoverySummary.needAttentionCount }}</div>
-                  <div class="kpi-sub">达标下滑或告警较多</div>
+                  <div class="kpi-sub">达标下滑或超限</div>
                 </el-card>
               </el-col>
             </el-row>
 
-            <el-card shadow="never" class="page-card" style="margin-bottom: 16px;">
-              <el-form :inline="true" :model="recoveryQuery" style="margin-bottom: -18px;">
+            <el-card shadow="never" class="page-card filter-card">
+              <el-form :inline="true" :model="recoveryQuery" class="filter-form">
                 <el-form-item label="统计周期">
-                  <el-radio-group v-model="recoveryQuery.days" @change="loadRecoveryList">
-                    <el-radio-button :label="7">近 7 天</el-radio-button>
-                    <el-radio-button :label="14">近 14 天</el-radio-button>
-                    <el-radio-button :label="30">近 30 天</el-radio-button>
-                  </el-radio-group>
+                  <el-select v-model="recoveryQuery.days" style="width: 120px;" @change="loadRecoveryList">
+                    <el-option label="近 7 天" :value="7" />
+                    <el-option label="近 14 天" :value="14" />
+                    <el-option label="近 30 天" :value="30" />
+                  </el-select>
                 </el-form-item>
                 <el-form-item label="数据来源">
-                  <el-select v-model="recoveryQuery.source" style="width: 155px;" @change="loadRecoveryList">
-                    <el-option label="仅真机 BLE（推荐）" value="ble" />
-                    <el-option label="全部（含模拟器）" value="all" />
+                  <el-select v-model="recoveryQuery.source" style="width: 120px;" @change="loadRecoveryList">
+                    <el-option label="真机设备" value="ble" />
+                    <el-option label="全部" value="all" />
                   </el-select>
                 </el-form-item>
                 <el-form-item label="关键词">
-                  <el-input v-model="recoveryQuery.keyword" placeholder="姓名 / 编号 / 病房" clearable style="width: 180px;" />
+                  <el-input v-model="recoveryQuery.keyword" placeholder="姓名 / 编号" clearable style="width: 180px;" prefix-icon="Search" />
                 </el-form-item>
                 <el-form-item>
-                  <el-button type="primary" plain :loading="recoveryLoading" @click="loadRecoveryList">刷新统计</el-button>
+                  <el-button @click="loadRecoveryList" :loading="recoveryLoading">刷新</el-button>
                 </el-form-item>
               </el-form>
             </el-card>
@@ -471,7 +462,7 @@
             <el-card shadow="never" class="page-card">
               <div class="table-toolbar">
                 <div class="toolbar-left">
-                  <span class="toolbar-title">个人康复恢复效果一览（按关注优先级排序）</span>
+                  <span class="toolbar-title">恢复效果列表</span>
                   <el-tag type="info" size="small">共 {{ filteredRecoveryItems.length }} 人</el-tag>
                 </div>
               </div>
@@ -479,10 +470,9 @@
                 <el-table-column prop="patientId" label="编号" width="85" fixed="left">
                   <template #default="{ row }"><strong>{{ row.patientId }}</strong></template>
                 </el-table-column>
-                <el-table-column prop="name" label="患者" min-width="110" fixed="left">
+                <el-table-column prop="name" label="患者" min-width="100" fixed="left">
                   <template #default="{ row }">
-                    <div><strong>{{ row.name }}</strong></div>
-                    <div class="txt-muted" style="font-size:11px;">{{ row.ward || '默认单元' }}</div>
+                    <strong>{{ row.name }}</strong>
                   </template>
                 </el-table-column>
                 <el-table-column label="恢复状态" width="115" align="center">
@@ -519,13 +509,13 @@
                     <span v-else-if="row.baselineDelta < 0" style="color:#d97706;font-size:12px;margin-left:4px;">({{ row.baselineDelta }})</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="alertCount" label="告警" width="75" align="center" sortable>
+                <el-table-column prop="alertCount" label="超限次数" width="92" align="center" sortable>
                   <template #default="{ row }">
                     <el-tag v-if="row.alertCount > 0" type="danger" size="small">{{ row.alertCount }}</el-tag>
                     <span v-else class="txt-muted">0</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="summaryText" label="医生快速结论" min-width="260" show-overflow-tooltip />
+                <el-table-column prop="summaryText" label="状态说明" min-width="240" show-overflow-tooltip />
                 <el-table-column label="操作" width="110" fixed="right" align="center">
                   <template #default="{ row }">
                     <el-button link type="primary" size="small" @click="openRecoveryDrawer(row.patientId)">恢复详情</el-button>
@@ -548,13 +538,14 @@
                 <el-form-item label="训练模式">
                   <el-select v-model="sessionQuery.gameMode" style="width: 150px;">
                     <el-option label="全部模式" value="all" />
-                    <el-option label="足踝训练 Keep 跟练" value="ankle_keep" />
-                    <el-option label="足踝训练节奏律动" value="ankle_beat" />
-                    <el-option label="雷电战机" value="raiden" />
-                    <el-option label="快跑小恐龙" value="dino" />
-                    <el-option label="晴空热气球" value="cruise" />
-                    <el-option label="活力投篮王" value="inflate" />
-                    <el-option label="极速切水果" value="slice" />
+                    <el-option label="足踝训练 · 锻炼模式" value="ankle_keep" />
+                    <el-option label="足踝训练 · 节奏模式" value="ankle_beat" />
+                    <!-- 旧版小游戏选项暂隐藏保留 -->
+                    <el-option v-if="false" label="雷电战机" value="raiden" />
+                    <el-option v-if="false" label="快跑小恐龙" value="dino" />
+                    <el-option v-if="false" label="晴空热气球" value="cruise" />
+                    <el-option v-if="false" label="活力投篮王" value="inflate" />
+                    <el-option v-if="false" label="极速切水果" value="slice" />
                   </el-select>
                 </el-form-item>
                 <el-form-item label="达标评价">
@@ -617,9 +608,12 @@
                 <el-table-column prop="patientName" label="患者" min-width="115" fixed="left">
                   <template #default="{ row }"><strong>{{ row.patientName || row.patientId }}</strong></template>
                 </el-table-column>
-                <el-table-column prop="gameMode" label="训练模式" min-width="125">
+                <el-table-column prop="gameMode" label="训练模式" min-width="145">
                   <template #default="{ row }">
                     <el-tag :type="gameTagType(row.gameMode)" size="small" effect="light">{{ gameLabel(row.gameMode) }}</el-tag>
+                    <div v-if="row.foot || row.posture" class="txt-muted" style="font-size:11px;margin-top:2px;">
+                      {{ row.foot === 'right' ? '右脚' : (row.foot === 'left' ? '左脚' : '') }}{{ row.foot && row.posture ? ' · ' : '' }}{{ row.posture === 'standing' ? '站姿' : (row.posture === 'lying' ? '卧姿' : '') }}
+                    </div>
                   </template>
                 </el-table-column>
                 <el-table-column prop="score" label="得分" min-width="95" sortable align="right">
@@ -644,7 +638,7 @@
                 <el-table-column prop="dangerThresholdMv" label="红线 (mV)" min-width="110" align="right">
                   <template #default="{ row }"><span class="num-mono">{{ row.dangerThresholdMv }}</span></template>
                 </el-table-column>
-                <el-table-column prop="alertCount" label="告警" min-width="90" sortable align="center">
+                <el-table-column prop="alertCount" label="超限次数" min-width="98" sortable align="center">
                   <template #default="{ row }">
                     <el-tag v-if="row.alertCount > 0" type="danger" size="small">{{ row.alertCount }}</el-tag>
                     <span v-else class="txt-muted">0</span>
@@ -799,7 +793,7 @@
                 :closable="false"
                 show-icon
                 style="margin-bottom: 16px;"
-                title="训练前由用户先做 5 次脚尖下压自动形成个人基准（100%），正式训练的每次动作只要落在下方百分比区间内即判定合格。"
+                :title="`训练前由用户先做 ${configForm.calibrationReps || 3} 次脚尖下压自动形成个人基准（100%），正式训练的每次动作只要落在下方百分比区间内即判定合格。`"
               />
 
               <!-- 百分比合格区间直观刻度条 -->
@@ -811,7 +805,7 @@
                 </div>
                 <div class="zone-legend">
                   <span><i class="zone-dot" style="background:#94a3b8;"></i>发力偏低 &lt; {{ configForm.lowerBoundPct || 70 }}%</span>
-                  <span><i class="zone-dot" style="background:#16a34a;"></i>合格区间 {{ configForm.lowerBoundPct || 70 }}% ～ {{ configForm.upperBoundPct || 130 }}%（个人 5 次基准为 100%）</span>
+                  <span><i class="zone-dot" style="background:#16a34a;"></i>合格区间 {{ configForm.lowerBoundPct || 70 }}% ～ {{ configForm.upperBoundPct || 130 }}%（个人 {{ configForm.calibrationReps || 3 }} 次基准为 100%）</span>
                   <span><i class="zone-dot" style="background:#dc2626;"></i>超出上限 &gt; {{ configForm.upperBoundPct || 130 }}%</span>
                 </div>
               </div>
@@ -819,26 +813,61 @@
               <el-form :model="configForm" label-width="150px" style="max-width: 960px;">
                 <el-row :gutter="24">
                   <el-col :xs="24" :md="12">
-                    <el-form-item label="合格下限 (%)">
+                    <el-form-item>
+                      <template #label>
+                        <span>合格下限 (%)</span>
+                        <el-tooltip content="以患者首次校准的个人基准为 100%，实时肌电低于此比例判定为「发力偏低」" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <el-slider v-model="configForm.lowerBoundPct" :min="40" :max="95" :step="5" show-input />
                     </el-form-item>
-                    <el-form-item label="合格上限 (%)">
+                    <el-form-item>
+                      <template #label>
+                        <span>合格上限 (%)</span>
+                        <el-tooltip content="实时肌电高于个人基准此比例判定为「用力过猛」，防止代偿或过度疲劳" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <el-slider v-model="configForm.upperBoundPct" :min="105" :max="200" :step="5" show-input />
                     </el-form-item>
-                    <el-form-item label="动作合格门槛 (%)">
+                    <el-form-item>
+                      <template #label>
+                        <span>动作合格门槛 (%)</span>
+                        <el-tooltip content="单次保持期间，肌电停留在合格绿区内的时间占比达到该阈值，才计为 1 次合格动作" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <el-slider v-model="configForm.minInRangeRatio" :min="30" :max="90" :step="5" show-input />
-                      <div class="txt-muted" style="font-size:12px;line-height:1.4;margin-top:2px;">单次发力留在合格区的时间占比达到该值即判合格（默认 60%）</div>
                     </el-form-item>
                   </el-col>
 
                   <el-col :xs="24" :md="12">
-                    <el-form-item label="每组目标次数">
+                    <el-form-item>
+                      <template #label>
+                        <span>每组目标次数</span>
+                        <el-tooltip content="单次打卡需要完成的脚尖下压总次数（默认 20 次），达标后自动计入当日该时段打卡" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <el-input-number v-model="configForm.targetReps" :min="5" :max="50" :step="5" style="width:100%;" />
                     </el-form-item>
-                    <el-form-item label="单次保持时长 (秒)">
+                    <el-form-item>
+                      <template #label>
+                        <span>单次保持时长 (秒)</span>
+                        <el-tooltip content="每次脚尖下压到位后需要持续保持发力的秒数（默认 5~6 秒）" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <el-input-number v-model="configForm.holdSec" :min="3" :max="8" style="width:100%;" />
                     </el-form-item>
-                    <el-form-item label="兜底安全红线 (mV)">
+                    <el-form-item>
+                      <template #label>
+                        <span>兜底安全红线 (mV)</span>
+                        <el-tooltip content="绝对安全上限（毫伏），肌电超过此值时小程序端提示放松，后台静默记录超限次数" placement="top">
+                          <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                        </el-tooltip>
+                      </template>
                       <div style="display:flex;align-items:center;gap:12px;width:100%;">
                         <el-input-number v-model="configForm.dangerThresholdMv" :min="120" :max="600" :step="10" style="flex:1;" />
                         <el-switch v-model="configForm.redlineEnabled" active-text="开启守护" />
@@ -855,22 +884,51 @@
                     </template>
                     <el-row :gutter="24" style="padding: 8px 10px 0;">
                       <el-col :xs="24" :md="12">
-                        <el-form-item label="单次放松时长 (秒)">
+                        <el-form-item>
+                          <template #label>
+                            <span>单次放松时长 (秒)</span>
+                            <el-tooltip content="每次下压回位后的肌肉休息秒数，保证肌肉充分放松再做下一次" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
                           <el-input-number v-model="configForm.relaxSec" :min="3" :max="8" style="width:100%;" />
                         </el-form-item>
-                        <el-form-item label="开场校准次数">
+                        <el-form-item>
+                          <template #label>
+                            <span>开场校准次数</span>
+                            <el-tooltip content="患者首次训练前用于测定个人 100% 基准发力的舒适下压次数（默认 3 次）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
                           <el-input-number v-model="configForm.calibrationReps" :min="3" :max="5" style="width:100%;" />
                         </el-form-item>
-                        <el-form-item label="放松回落上限 (%)">
+                        <el-form-item>
+                          <template #label>
+                            <span>放松回落上限 (%)</span>
+                            <el-tooltip content="放松阶段肌电需回落到个人基准该比例以下才算放松到位（默认 30%），否则记为放松不彻底" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
                           <el-slider v-model="configForm.relaxBoundPct" :min="15" :max="60" :step="5" show-input />
-                          <div class="txt-muted" style="font-size:12px;line-height:1.4;">放松期肌电需降到个人基准该比例以下才算放松到位（默认 30%）</div>
                         </el-form-item>
-                        <el-form-item label="起手反应宽容 (ms)">
+                        <el-form-item>
+                          <template #label>
+                            <span>起手反应宽容 (ms)</span>
+                            <el-tooltip content="每次发力开始的缓冲毫秒数，这段时间不扣分，避免患者反应慢 0.5 秒被误判不合格" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
                           <el-input-number v-model="configForm.rampGraceMs" :min="0" :max="1500" :step="100" style="width:100%;" />
                         </el-form-item>
                       </el-col>
                       <el-col :xs="24" :md="12">
-                        <el-form-item label="久未训练预警 (天)">
+                        <el-form-item>
+                          <template #label>
+                            <span>久未训练预警 (天)</span>
+                            <el-tooltip content="患者连续超过该天数未上传训练记录，在「个人恢复效果」中自动标为「久未训练」" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
                           <el-input-number v-model="configForm.inactiveWarnDays" :min="1" :max="14" style="width:100%;" />
                         </el-form-item>
                         <el-form-item label="每日打卡时间点">
@@ -1207,7 +1265,8 @@
               </div>
             </el-card>
 
-            <el-card shadow="never" class="page-card" style="margin-top: 14px;">
+            <!-- 旧版术后阶段字典暂隐藏保留（小程序已精简该字段） -->
+            <el-card v-if="false" shadow="never" class="page-card" style="margin-top: 14px;">
               <template #header>
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                   <span class="toolbar-title">术后阶段选项（{{ dictForm.stages.length }} 项）</span>
@@ -1372,7 +1431,8 @@
         <el-form-item label="训练肌群">
           <el-input v-model="createForm.muscle" placeholder="如：前臂肌群 / 股四头肌" />
         </el-form-item>
-        <el-form-item label="初始方案">
+        <!-- 旧版多套初始方案下拉暂隐藏保留（默认走全局统一配置） -->
+        <el-form-item v-if="false" label="初始方案">
           <el-select v-model="createForm.presetId" style="width:100%;">
             <el-option v-for="p in presets" :key="p.id" :label="p.name" :value="p.id" />
           </el-select>
@@ -1381,6 +1441,87 @@
       <template #footer>
         <el-button @click="createDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="createSubmitting" @click="submitCreatePatient">确认新建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 医生补充/编辑患者档案弹窗（保留小程序微信绑定编号） -->
+    <el-dialog v-model="editPatientDialogVisible" title="补充患者档案" width="460px" destroy-on-close>
+      <el-form :model="editPatientForm" label-width="92px">
+        <el-form-item label="患者编号">
+          <el-input v-model="editPatientForm.id" disabled />
+        </el-form-item>
+        <el-form-item label="患者姓名" required>
+          <el-input v-model="editPatientForm.name" placeholder="请输入真实姓名或备注名" />
+        </el-form-item>
+        <el-form-item label="训练部位">
+          <el-select
+            v-model="editPatientForm.muscle"
+            filterable
+            allow-create
+            default-first-option
+            placeholder="选择或输入训练部位"
+            style="width:100%;"
+          >
+            <el-option v-for="m in dictForm.muscles" :key="m" :label="m" :value="m" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="医生备注">
+          <el-input v-model="editPatientForm.stage" placeholder="选填：如术后恢复情况、注意事项" maxlength="40" show-word-limit />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editPatientDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editPatientSubmitting" @click="submitEditPatient">保存补充</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 平台简介与操作指引弹窗 -->
+    <el-dialog v-model="guideDialogVisible" title="平台说明与操作指引" width="560px">
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;line-height:1.65;color:#334155;">
+        <div style="font-weight:600;color:#0f172a;margin-bottom:4px;">这个平台是干什么的？</div>
+        配合 <strong>AAWLab 表面肌电传感器</strong> 与 <strong>微信小程序</strong>，用于统一管理患者的足踝康复训练参数、追踪每日打卡与恢复趋势、回放并导出肌电训练记录。
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #eef2f6;border-radius:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:600;color:#0f172a;">1. 患者建档与信息补充</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">患者在小程序登录建档后自动同步至本平台，管理员可点「补充档案」完善姓名、部位与备注。</div>
+          </div>
+          <el-button link type="primary" size="small" @click="jumpFromGuide('patients')">前往 ›</el-button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #eef2f6;border-radius:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:600;color:#0f172a;">2. 统一下发训练与打卡参数</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">设置合格区间（百分比）、目标次数、保持时长及每日打卡时间点，保存后实时下发小程序。</div>
+          </div>
+          <el-button link type="primary" size="small" @click="jumpFromGuide('config')">前往 ›</el-button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #eef2f6;border-radius:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:600;color:#0f172a;">3. 追踪个人恢复效果</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">按近 7 / 14 / 30 天查看恢复综合分、合格率趋势与打卡率，点「恢复详情」查看单人评估。</div>
+          </div>
+          <el-button link type="primary" size="small" @click="jumpFromGuide('recovery')">前往 ›</el-button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #eef2f6;border-radius:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:600;color:#0f172a;">4. 回放肌电曲线与导出报表</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">点击任意训练记录可回放肌电曲线，或勾选导出带图表的 Excel / CSV；超红线次数自动记录标红。</div>
+          </div>
+          <el-button link type="primary" size="small" @click="jumpFromGuide('sessions')">前往 ›</el-button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.7;color:#475569;">
+        <div style="font-weight:600;color:#0f172a;margin-bottom:6px;">医生配置参数速查（鼠标悬停参数旁「?」也可随时查看）</div>
+        <div><strong>合格下限 / 上限 (%)</strong>：以患者 3 次校准基准为 100%，低于下限判发力不足，高于上限判用力过猛。</div>
+        <div><strong>动作合格门槛 (%)</strong>：单次保持期间停留在合格绿区内的时间占比，达到即算合格。</div>
+        <div><strong>目标次数 / 保持与放松时长</strong>：单组训练节奏与达标次数，完成后自动记为当日该时段打卡。</div>
+        <div><strong>兜底安全红线 (mV)</strong>：绝对安全上限，超过时小程序提醒放松、后台静默记录超限次数。</div>
+        <div><strong>放松回落上限 (%) &amp; 打卡时间点</strong>：位于「更多设置」，控制放松到位标准与每日 1~6 个打卡时段。</div>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="guideDialogVisible = false">我知道了</el-button>
       </template>
     </el-dialog>
 
@@ -1455,12 +1596,12 @@
         </el-card>
 
         <el-card shadow="never" style="margin-bottom:14px;" v-if="recoveryDetail.ankleMatrix && recoveryDetail.ankleMatrix.days">
-          <template #header><span style="font-weight:600;">足踝 7 天 × 4 时段打卡矩阵</span></template>
+          <template #header><span style="font-weight:600;">足踝 7 天打卡矩阵（每日 {{ (recoveryDetail.ankleMatrix.today && recoveryDetail.ankleMatrix.today.totalSlots) || 4 }} 个时段）</span></template>
           <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:12px;">
             <div v-for="d in recoveryDetail.ankleMatrix.days" :key="d.date" style="background:#f8fafc;border-radius:8px;padding:6px 4px;border:1px solid #e2e8f0;">
               <div style="font-weight:600;margin-bottom:4px;" :style="{ color: d.isToday ? '#0071e3' : '#334155' }">{{ d.date.slice(5) }}</div>
               <div v-for="sl in d.slots" :key="sl.key" style="margin:3px 0;padding:2px 0;border-radius:4px;font-size:11px;" :style="{ background: sl.status === 'done' ? '#dcfce7' : (sl.status === 'partial' ? '#fef3c7' : '#f1f5f9'), color: sl.status === 'done' ? '#15803d' : (sl.status === 'partial' ? '#b45309' : '#94a3b8') }">
-                {{ sl.label.slice(0,2) }} {{ sl.sets }}/{{ sl.targetSets }}
+                {{ sl.label }} {{ sl.sets }}/{{ sl.targetSets }}
               </div>
             </div>
           </div>
@@ -1528,7 +1669,7 @@
             <div class="acd-chart-head">
               <span class="acd-chart-title">肌电包络趋势 (RMS)</span>
               <div class="acd-legend">
-                <span class="acd-leg-item"><i class="acd-dot green"></i>安全区 {{ selectedSession.targetMinMv || 70 }}–{{ selectedSession.dangerThresholdMv }} mV</span>
+                <span class="acd-leg-item"><i class="acd-dot green"></i>合格区 {{ selectedSession.rangeMinMv || selectedSession.targetMinMv || 70 }}–{{ selectedSession.rangeMaxMv || selectedSession.dangerThresholdMv }} mV</span>
                 <span class="acd-leg-item"><i class="acd-dot red"></i>红线 {{ selectedSession.dangerThresholdMv }} mV</span>
               </div>
             </div>

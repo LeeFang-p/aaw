@@ -120,10 +120,11 @@ const PRESETS = {
 
 const DEFAULT_DICTIONARIES = {
   muscles: [
+    '足踝肌群 (小腿前侧)',
+    '胫骨前肌 (踝关节术后)',
     '股四头肌 (膝关节术后)',
     '前臂屈腕肌群 (腕部术后)',
     '肩袖与三角肌 (肩部术后)',
-    '胫骨前肌 (踝关节术后)',
     '手部抓握肌群 (手外术后)',
     '腰背核心肌群',
   ],
@@ -1095,7 +1096,7 @@ const server = http.createServer(async (req, res) => {
         id,
         name: String(body.name).trim().slice(0, 30),
         ward: String(body.ward || '').trim().slice(0, 40),
-        muscle: String(body.muscle || '小腿小腿足踝肌群').trim().slice(0, 40),
+        muscle: String(body.muscle || '足踝肌群 (小腿前侧)').trim().slice(0, 40),
         stage: String(body.stage || preset.stage).trim().slice(0, 40),
         presetId: preset.id,
         createdAt: new Date().toISOString(),
@@ -1107,6 +1108,28 @@ const server = http.createServer(async (req, res) => {
       );
       writeStore(store);
       return sendJson(res, 201, { ok: true, patient, config: store.configs[id] });
+    }
+
+    const editPatientMatch = pathname.match(/^\/api\/patients\/([^/]+)$/);
+    if (editPatientMatch && req.method === 'PUT') {
+      const pid = decodeURIComponent(editPatientMatch[1]).trim();
+      const body = await readJsonBody(req);
+      const store = readStore();
+      const patient = store.patients.find((p) => p.id === pid);
+      if (!patient) return sendJson(res, 404, { ok: false, error: '未找到该患者档案' });
+      if (body.name !== undefined) {
+        const nextName = String(body.name || '').trim().slice(0, 30);
+        if (!nextName) return sendJson(res, 400, { ok: false, error: '患者姓名不能为空' });
+        patient.name = nextName;
+      }
+      if (body.muscle !== undefined) {
+        patient.muscle = String(body.muscle || '').trim().slice(0, 40) || '足踝肌群';
+      }
+      if (body.stage !== undefined) {
+        patient.stage = String(body.stage || '').trim().slice(0, 40);
+      }
+      writeStore(store);
+      return sendJson(res, 200, { ok: true, patient });
     }
 
     // WeChat Mini Program silent login (jscode2session -> unique patientId by openid)
@@ -1458,7 +1481,7 @@ const server = http.createServer(async (req, res) => {
           s.createdAt,
           s.patientId || 'default',
           s.patientName || '',
-          GAME_NAMES[s.gameMode] || '晴空热气球',
+          GAME_NAMES[s.gameMode] || '足踝训练',
           s.score,
           s.complianceRate ?? 0,
           s.durationSec,
@@ -1736,7 +1759,7 @@ const server = http.createServer(async (req, res) => {
       const settings = {
         foot: map.settings && map.settings.foot === 'right' ? 'right' : 'left',
         targetSets: Math.max(5, Math.min(50, Number((map.settings && map.settings.targetSets) || 20))),
-        holdSec: Math.max(3, Math.min(5, Number((map.settings && map.settings.holdSec) || 4))),
+        holdSec: Math.max(3, Math.min(8, Number((map.settings && map.settings.holdSec) || 6))),
         includeCircle: map.settings ? map.settings.includeCircle !== false : true,
       };
       const daysMap = (map.days && typeof map.days === 'object') ? map.days : {};
@@ -1815,7 +1838,7 @@ const server = http.createServer(async (req, res) => {
       if (body.foot === 'left' || body.foot === 'right') userRec.settings.foot = body.foot;
       if (body.posture === 'lying' || body.posture === 'standing') userRec.settings.posture = body.posture;
       if (body.targetSets) userRec.settings.targetSets = Math.max(5, Math.min(50, Number(body.targetSets)));
-      if (body.holdSec) userRec.settings.holdSec = Math.max(3, Math.min(5, Number(body.holdSec)));
+      if (body.holdSec) userRec.settings.holdSec = Math.max(3, Math.min(8, Number(body.holdSec)));
       if (body.includeCircle !== undefined) userRec.settings.includeCircle = Boolean(body.includeCircle);
       if (Number(body.baselineMv) > 0) userRec.settings.personalBaseMv = Number(body.baselineMv);
       if (Number(body.rangeMinMv) > 0) userRec.settings.rangeMinMv = Number(body.rangeMinMv);

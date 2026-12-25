@@ -240,6 +240,11 @@
       }
 
       const activeMenu = ref('overview');
+      const guideDialogVisible = ref(false);
+      function jumpFromGuide(menu) {
+        guideDialogVisible.value = false;
+        onSelectMenu(menu);
+      }
       const isCollapse = ref(false);
       const loading = ref(false);
       const autoRefresh = ref(false);
@@ -328,7 +333,7 @@
         try {
           const res = await fetch('/api/patients', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               id: createForm.id.trim(),
               name: createForm.name.trim(),
@@ -347,6 +352,54 @@
           ElMessage.error('网络请求失败');
         } finally {
           createSubmitting.value = false;
+        }
+      }
+
+      const editPatientDialogVisible = ref(false);
+      const editPatientSubmitting = ref(false);
+      const editPatientForm = reactive({
+        id: '',
+        name: '',
+        muscle: '',
+        stage: '',
+      });
+
+      function openEditPatientDialog(row) {
+        if (!row) return;
+        editPatientForm.id = row.id;
+        editPatientForm.name = row.name || '';
+        editPatientForm.muscle = row.muscle || '';
+        editPatientForm.stage = row.stage || '';
+        editPatientDialogVisible.value = true;
+      }
+
+      async function submitEditPatient() {
+        if (!editPatientForm.name.trim()) {
+          ElMessage.warning('请填写患者姓名');
+          return;
+        }
+        editPatientSubmitting.value = true;
+        try {
+          const res = await fetch(`/api/patients/${encodeURIComponent(editPatientForm.id)}`, {
+            method: 'PUT',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              name: editPatientForm.name.trim(),
+              muscle: editPatientForm.muscle.trim() || '足踝肌群',
+              stage: editPatientForm.stage.trim(),
+            }),
+          }).then((r) => r.json());
+          if (!res.ok) {
+            ElMessage.error(res.error || '保存失败');
+            return;
+          }
+          ElMessage.success(`已更新 ${res.patient.id} 的档案信息`);
+          editPatientDialogVisible.value = false;
+          await refreshAll();
+        } catch (err) {
+          ElMessage.error('网络请求失败');
+        } finally {
+          editPatientSubmitting.value = false;
         }
       }
 
@@ -1073,21 +1126,21 @@
       }
 
       async function ackAlert(id) {
-        await fetch(`/api/alerts/${id}/ack`, { method: 'PUT' });
+        await fetch(`/api/alerts/${id}/ack`, { method: 'PUT', headers: authHeaders() });
         ElMessage.success('已标记核查');
         await refreshAll();
       }
 
       async function batchAckAlerts() {
         if (!selectedAlertIds.value.length) return;
-        await Promise.all(selectedAlertIds.value.map((id) => fetch(`/api/alerts/${id}/ack`, { method: 'PUT' })));
+        await Promise.all(selectedAlertIds.value.map((id) => fetch(`/api/alerts/${id}/ack`, { method: 'PUT', headers: authHeaders() })));
         ElMessage.success(`已批量核查 ${selectedAlertIds.value.length} 条告警`);
         selectedAlertIds.value = [];
         await refreshAll();
       }
 
       async function clearAllAlerts() {
-        await fetch('/api/alerts', { method: 'DELETE' });
+        await fetch('/api/alerts', { method: 'DELETE', headers: authHeaders() });
         ElMessage.success('已清空所有告警记录');
         await refreshAll();
       }
@@ -1294,7 +1347,7 @@
         try {
           const res = await fetch('/api/config', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               patientId: configTarget.value,
               ...configForm,
@@ -1372,7 +1425,7 @@
         try {
           const res = await fetch('/api/dictionaries', {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               muscles: dictForm.muscles,
               stages: dictForm.stages,
@@ -1603,7 +1656,7 @@
       }
 
       function gameLabel(mode) {
-        return (GAME_MAP[mode] || GAME_MAP.cruise).name;
+        return (GAME_MAP[mode] && GAME_MAP[mode].name) || '足踝训练';
       }
 
       function gameTagType(mode) {
@@ -1858,6 +1911,11 @@
         createForm,
         openCreateDialog,
         submitCreatePatient,
+        editPatientDialogVisible,
+        editPatientSubmitting,
+        editPatientForm,
+        openEditPatientDialog,
+        submitEditPatient,
         jumpToPatientSessions,
         jumpToPatientConfig,
 
@@ -1909,6 +1967,8 @@
         configUpdatedAt,
         configForm,
         configMoreOpen,
+        guideDialogVisible,
+        jumpFromGuide,
         newSlotHour,
         hourOptions,
         formatSlotHour,

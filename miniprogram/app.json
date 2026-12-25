@@ -3,7 +3,6 @@
     "pages/index/index",
     "pages/ankle/ankle",
     "pages/profile/profile",
-    "pages/game/game",
     "pages/logs/logs"
   ],
   "window": {
@@ -14,5 +13,13 @@
     "backgroundTextStyle": "dark"
   },
   "style": "v2",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "subpackages": [
+    {
+      "root": "pkg_game",
+      "pages": [
+        "pages/game/game"
+      ]
+    }
+  ]
 }

@@ -98,6 +98,10 @@ Page({
 
     const mode = options && options.mode === 'beat' ? 'beat' : 'keep';
     const foot = options && options.foot === 'right' ? 'right' : 'left';
+    const posture = options && options.posture === 'standing' ? 'standing' : 'lying';
+    if (options && options.voice !== undefined) {
+      sound.setVoiceEnabled(options.voice !== '0');
+    }
     const cfg = api.getCachedConfig() || {};
     const targetSets = Math.max(5, Math.min(50, Number((options && options.sets) || cfg.targetReps || 20)));
     const holdSec = Math.max(4, Math.min(8, Number((options && options.hold) || cfg.holdSec || 6)));
@@ -128,8 +132,9 @@ Page({
         this._rangeMinMv = Math.max(this._personalRestMv + 6, Math.round((this._personalBaseMv * this._lowerPct) / 100));
         this._rangeMaxMv = Math.max(this._rangeMinMv + 12, Math.round((this._personalBaseMv * this._upperPct) / 100));
         hasOldBase = true;
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const savedStr = saved.updatedAt ? new Date(saved.updatedAt).toISOString().slice(0, 10) : '';
+        const toCnDateKey = (ts) => new Date((ts || Date.now()) + 8 * 3600000).toISOString().slice(0, 10);
+        const todayStr = toCnDateKey(Date.now());
+        const savedStr = saved.updatedAt ? toCnDateKey(saved.updatedAt) : '';
         calibratedToday = savedStr === todayStr && !(options && options.recal === '1');
       }
     } catch (e) {}
@@ -201,6 +206,7 @@ Page({
       navRightPx,
       mode,
       foot,
+      posture,
       targetSets,
       holdSec,
       relaxSec,
@@ -223,6 +229,12 @@ Page({
   },
 
   onReady() { this._initCanvas(); },
+  onHide() {
+    if (!this.data.paused && !this.data.showDone) {
+      this.setData({ paused: true });
+      sound.pauseBgm();
+    }
+  },
   onUnload() { this._stopLoop(); sound.stopBgm(); },
 
   async _loadCheckin() {
@@ -1555,6 +1567,7 @@ Page({
     const avgRms = this._rmsCnt > 0 ? Math.round((this._rmsSum / this._rmsCnt) * 10) / 10 : 0;
     const res = await api.saveAnkleCheckin({
       foot: this.data.foot,
+      posture: this.data.posture || 'lying',
       mode: this.data.mode,
       targetReps: this.data.targetSets,
       targetSets: this.data.targetSets,
