@@ -2,8 +2,9 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# 纯 Node.js 内置模块运行，无需额外 npm 依赖
+# 复制依赖与核心服务端代码（若容器使用 JSON 存储，设置 USE_MYSQL=0）
 COPY package.json ./
+COPY db.js ./
 COPY server.js ./
 COPY public ./public
 
