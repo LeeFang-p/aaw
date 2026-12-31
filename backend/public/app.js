@@ -14,6 +14,16 @@
   const { createApp, ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
   const { ElMessage } = ElementPlus;
 
+  const ACTION_MAP = {
+    plantar: '脚尖下压',
+    dorsi: '向上勾脚',
+    both: '上下往复',
+  };
+
+  function actionLabel(act) {
+    return ACTION_MAP[act] || '脚尖下压';
+  }
+
   const GAME_MAP = {
     ankle_keep: { name: '足踝训练 · 锻炼模式', tag: 'success' },
     ankle_beat: { name: '足踝训练 · 节奏模式', tag: 'primary' },
@@ -31,7 +41,7 @@
     patients: '训练用户档案',
     sessions: '训练记录明细',
     alerts: '安全红线告警',
-    config: '肌电安全阈值',
+    config: '训练与打卡参数',
     'game-config': '游戏与难度参数',
     dictionaries: '基础字典维护',
     'admin-users': '系统账号管理',
@@ -41,8 +51,8 @@
     overview: '训练数据中心',
     recovery: '训练数据中心',
     sessions: '训练数据中心',
-    patients: '用户与安全监测',
-    alerts: '用户与安全监测',
+    patients: '用户管理',
+    alerts: '用户管理',
     config: '方案与系统管理',
     'game-config': '方案与系统管理',
     dictionaries: '方案与系统管理',
@@ -482,6 +492,12 @@
         return { count, avgCompliance, totalDuration, maxPeak: Math.round(maxPeak * 10) / 10, totalAlerts, modeCounts };
       }
 
+      function localDateStamp() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      }
+
       function downloadBlob(blob, filename) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -534,7 +550,9 @@
             esc(formatTime(s.createdAt)),
             esc(s.patientId || 'default'),
             esc(s.patientName || ''),
-            esc(gameLabel(s.gameMode)),
+            esc(s.gameMode === 'ankle_keep' || s.gameMode === 'ankle_beat'
+              ? `${gameLabel(s.gameMode)}（${s.foot === 'right' ? '右脚' : '左脚'}·${actionLabel(s.action)}）`
+              : gameLabel(s.gameMode)),
             s.score ?? 0,
             s.complianceRate ?? 0,
             s.durationSec ?? 0,
@@ -547,7 +565,7 @@
         });
 
         const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-        const stamp = new Date().toISOString().slice(0, 10);
+        const stamp = localDateStamp();
         downloadBlob(blob, `湘雅二医院-肌电康复明细-${stamp}.csv`);
         ElMessage.success(`已导出 ${rows.length} 条记录的 CSV（含汇总统计）`);
       }
@@ -630,14 +648,16 @@
             const curve = (s.envelopeCurve && s.envelopeCurve.length)
               ? s.envelopeCurve
               : [s.avgRmsMv || 0, s.maxRmsMv || 0, s.avgRmsMv || 0];
-            const xData = curve.map((_, i) => `${i + 1}s`);
-            const targetMin = Number(s.targetMinMv || 70);
+            const totalDur = Math.max(curve.length, Number(s.durationSec || curve.length));
+            const xData = curve.map((_, i) => `${Math.max(1, Math.round(((i + 1) / curve.length) * totalDur))}s`);
+            const targetMin = Number(s.rangeMinMv || s.targetMinMv || 70);
             const dangerLine = Number(s.dangerThresholdMv || 260);
+            const targetMax = Number(s.rangeMaxMv > targetMin ? s.rangeMaxMv : dangerLine);
             const maxVal = Math.ceil(Math.max(dangerLine * 1.2, ...curve, 120));
             return renderOffscreenChart({
               backgroundColor: '#ffffff',
               title: {
-                text: `${s.patientName || s.patientId} · ${gameLabel(s.gameMode)} · 肌电包络曲线`,
+                text: `${s.patientName || s.patientId} · ${gameLabel(s.gameMode)}${(s.gameMode === 'ankle_keep' || s.gameMode === 'ankle_beat') ? (' · ' + actionLabel(s.action)) : ''} · 肌电包络曲线`,
                 subtext: `采集时间 ${formatTime(s.createdAt)}    |    峰值 ${s.maxRmsMv ?? 0} mV    |    均值 ${s.avgRmsMv ?? 0} mV    |    安全红线 ${dangerLine} mV`,
                 left: 18,
                 top: 12,
@@ -688,7 +708,7 @@
                   markArea: {
                     silent: true,
                     itemStyle: { color: 'rgba(34, 197, 94, 0.09)' },
-                    data: [[{ yAxis: targetMin }, { yAxis: dangerLine }]],
+                    data: [[{ yAxis: targetMin }, { yAxis: targetMax }]],
                   },
                   markLine: {
                     silent: true,
@@ -696,7 +716,8 @@
                     label: { fontSize: 11, distance: 4 },
                     data: [
                       { yAxis: dangerLine, lineStyle: { color: '#ef4444', type: 'dashed', width: 1.5 }, label: { formatter: `安全红线 ${dangerLine} mV`, color: '#dc2626', position: 'insideEndTop' } },
-                      { yAxis: targetMin, lineStyle: { color: '#22c55e', type: 'dotted', width: 1.3 }, label: { formatter: `激活下限 ${targetMin} mV`, color: '#15803d', position: 'insideEndBottom' } },
+                      { yAxis: targetMin, lineStyle: { color: '#22c55e', type: 'dotted', width: 1.3 }, label: { formatter: `合格下限 ${targetMin} mV`, color: '#15803d', position: 'insideEndBottom' } },
+                      ...(targetMax < dangerLine ? [{ yAxis: targetMax, lineStyle: { color: '#22c55e', type: 'dotted', width: 1.3 }, label: { formatter: `合格上限 ${targetMax} mV`, color: '#15803d', position: 'insideEndTop' } }] : []),
                     ],
                   },
                 },
@@ -790,7 +811,10 @@
               const r = wsSum.getRow(5 + idx);
               r.height = 24;
               const vals = [
-                formatTime(s.createdAt), s.patientId || 'default', s.patientName || '', gameLabel(s.gameMode),
+                formatTime(s.createdAt), s.patientId || 'default', s.patientName || '',
+                (s.gameMode === 'ankle_keep' || s.gameMode === 'ankle_beat')
+                  ? `${gameLabel(s.gameMode)}（${s.foot === 'right' ? '右脚' : '左脚'}·${actionLabel(s.action)}）`
+                  : gameLabel(s.gameMode),
                 s.score ?? 0, s.complianceRate ?? 0, s.durationSec ?? 0, s.avgRmsMv ?? 0,
                 s.maxRmsMv ?? 0, s.dangerThresholdMv ?? 0, s.alertCount ?? 0, s.source === 'ble' ? 'BLE' : '模拟',
               ];
@@ -934,16 +958,19 @@
             const curvePts = (s.envelopeCurve && s.envelopeCurve.length)
               ? s.envelopeCurve
               : [s.avgRmsMv || 0, s.maxRmsMv || 0, s.avgRmsMv || 0];
-            const tMin = Number(s.targetMinMv || 70);
+            const tMin = Number(s.rangeMinMv || s.targetMinMv || 70);
             const dLine = Number(s.dangerThresholdMv || 260);
+            const tMax = Number(s.rangeMaxMv > tMin ? s.rangeMaxMv : dLine);
+            const totalDur = Math.max(curvePts.length, Number(s.durationSec || curvePts.length));
             curvePts.forEach((val, idx) => {
               const rIdx = hdrRowIdx + 1 + idx;
               const r = ws.getRow(rIdx);
               r.height = 22;
               const numVal = Number(val || 0);
-              const status = numVal >= dLine ? '超安全红线' : (numVal >= tMin ? '有效激活区' : '放松静息区');
+              const tSec = Math.max(1, Math.round(((idx + 1) / curvePts.length) * totalDur));
+              const status = numVal >= dLine ? '超安全红线' : (numVal > tMax ? '高于合格上限' : (numVal >= tMin ? '合格区间' : '放松静息区'));
               const rowFill = idx % 2 === 1 ? fillZebra : fillWhite;
-              const rowVals = [idx + 1, `${idx + 1}s`, numVal, dLine, status];
+              const rowVals = [idx + 1, `${tSec}s`, numVal, dLine, status];
               sCols.forEach((col, ci) => {
                 ws.mergeCells(rIdx, col.c1, rIdx, col.c2);
                 const cell = ws.getCell(rIdx, col.c1);
@@ -972,7 +999,7 @@
           exportProgressText.value = '导出完成，正在下载...';
           await yieldUi();
           const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-          const stamp = new Date().toISOString().slice(0, 10);
+          const stamp = localDateStamp();
           downloadBlob(blob, `湘雅二医院-单次肌电康复报告-${stamp}.xlsx`);
           ElMessage.success(`已按「患者+训练时间」导出 ${sessionSheets.length} 个独立 Sheet (.xlsx)`);
         } catch (err) {
@@ -1009,9 +1036,11 @@
         const curve = (s.envelopeCurve && s.envelopeCurve.length)
           ? s.envelopeCurve
           : [s.avgRmsMv || 0, s.maxRmsMv || 0, s.avgRmsMv || 0];
-        const xData = curve.map((_, idx) => `${idx + 1}s`);
-        const targetMin = Number(s.targetMinMv || 70);
+        const totalDur = Math.max(curve.length, Number(s.durationSec || curve.length));
+        const xData = curve.map((_, idx) => `${Math.max(1, Math.round(((idx + 1) / curve.length) * totalDur))}s`);
+        const targetMin = Number(s.rangeMinMv || s.targetMinMv || 70);
         const dangerLine = Number(s.dangerThresholdMv || 260);
+        const targetMax = Number(s.rangeMaxMv > targetMin ? s.rangeMaxMv : dangerLine);
         const maxVal = Math.ceil(Math.max(dangerLine * 1.25, ...curve, 120));
 
         curveChartInstance.setOption({
@@ -1072,8 +1101,8 @@
               },
               markArea: {
                 silent: true,
-                itemStyle: { color: 'rgba(52, 199, 89, 0.075)' },
-                data: [[{ yAxis: targetMin }, { yAxis: dangerLine }]],
+                itemStyle: { color: 'rgba(52, 199, 89, 0.085)' },
+                data: [[{ yAxis: targetMin }, { yAxis: targetMax }]],
               },
               markLine: {
                 silent: true,
@@ -1082,6 +1111,7 @@
                 data: [
                   { yAxis: dangerLine, lineStyle: { color: '#ff3b30', type: 'dashed', width: 1.3 } },
                   { yAxis: targetMin, lineStyle: { color: '#34c759', type: 'dotted', width: 1.2 } },
+                  ...(targetMax < dangerLine ? [{ yAxis: targetMax, lineStyle: { color: '#34c759', type: 'dotted', width: 1.2 } }] : []),
                 ],
               },
             },
@@ -1172,12 +1202,6 @@
         warningThresholdMv: 180,
         dangerThresholdMv: 260,
         redlineEnabled: true,
-        lowerBoundPct: 70,
-        upperBoundPct: 130,
-        calibrationReps: 3,
-        targetReps: 20,
-        holdSec: 5,
-        relaxSec: 4,
         maxDisplayMv: 350,
         workSec: 5,
         restSec: 5,
@@ -1187,6 +1211,7 @@
         lowerBoundPct: 70,
         upperBoundPct: 130,
         calibrationReps: 3,
+        defaultAction: 'plantar',
         targetReps: 20,
         holdSec: 5,
         relaxSec: 4,
@@ -1268,6 +1293,7 @@
           lowerBoundPct: Number(c.lowerBoundPct || 70),
           upperBoundPct: Number(c.upperBoundPct || 130),
           calibrationReps: Number(c.calibrationReps || 3),
+          defaultAction: ['plantar', 'dorsi', 'both'].includes(c.defaultAction) ? c.defaultAction : 'plantar',
           targetReps: Number(c.targetReps || 20),
           holdSec: Number(c.holdSec || 5),
           relaxSec: Number(c.relaxSec || 4),
@@ -1345,12 +1371,20 @@
       async function saveConfig() {
         configSaving.value = true;
         try {
+          const dMv = Math.max(120, Math.min(600, Number(configForm.dangerThresholdMv || 260)));
+          const tMin = Math.min(Number(configForm.targetMinMv || 30), Math.max(10, Math.round(dMv * 0.35)));
+          const wMv = Math.max(tMin + 10, Math.min(dMv - 10, Math.round(dMv * 0.75)));
+          const maxDisp = Math.max(Number(configForm.maxDisplayMv || 350), Math.round(dMv * 1.25));
           const res = await fetch('/api/config', {
             method: 'PUT',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               patientId: configTarget.value,
               ...configForm,
+              targetMinMv: tMin,
+              warningThresholdMv: wMv,
+              dangerThresholdMv: dMv,
+              maxDisplayMv: maxDisp,
             }),
           }).then((r) => r.json());
           if (!res.ok) {
@@ -1640,6 +1674,11 @@
           if (altRes.ok) alerts.value = altRes.alerts || [];
           lastSyncText.value = new Date().toLocaleTimeString();
           renderOverviewCharts();
+          if (activeMenu.value === 'recovery') {
+            await loadRecoveryList();
+          } else if (activeMenu.value === 'admin-users') {
+            await loadAdminUsers();
+          }
         } catch (err) {
           ElMessage.error('数据拉取失败，请确认后台服务运行中');
         } finally {
@@ -1717,6 +1756,7 @@
       }
 
       async function openRecoveryDrawer(patientId) {
+        recoveryDetail.value = null;
         recoveryDrawerVisible.value = true;
         recoveryDetailLoading.value = true;
         try {
@@ -1726,7 +1766,7 @@
           if (res && res.ok) {
             recoveryDetail.value = res;
             await nextTick();
-            renderRecoveryCharts();
+            setTimeout(renderRecoveryCharts, 80);
           } else {
             ElMessage.error((res && res.error) || '加载单人报告失败');
           }
@@ -1766,12 +1806,14 @@
           const first = d.curveCompare.first ? (d.curveCompare.first.curve || []) : [];
           const len = Math.max(latest.length, first.length);
           const xData = Array.from({ length: len }, (_, i) => i + 1);
+          const latAct = d.curveCompare.latest.action ? ` · ${actionLabel(d.curveCompare.latest.action)}` : '';
+          const fstAct = d.curveCompare.first && d.curveCompare.first.action ? ` · ${actionLabel(d.curveCompare.first.action)}` : '';
           const series = [
-            { name: `最近一次 (${d.curveCompare.latest.complianceRate}%)`, type: 'line', smooth: true, showSymbol: false, data: latest, itemStyle: { color: '#0071e3' } },
+            { name: `最近一次${latAct} (${d.curveCompare.latest.complianceRate}%)`, type: 'line', smooth: true, showSymbol: false, data: latest, itemStyle: { color: '#0071e3' } },
           ];
           if (first.length) {
             series.unshift({
-              name: `首次记录 (${d.curveCompare.first.complianceRate}%)`,
+              name: `首次记录${fstAct} (${d.curveCompare.first.complianceRate}%)`,
               type: 'line',
               smooth: true,
               showSymbol: false,
@@ -1830,6 +1872,8 @@
         if (trendChart) trendChart.resize();
         if (modeChart) modeChart.resize();
         if (curveChartInstance) curveChartInstance.resize();
+        if (recoveryTrendChart) recoveryTrendChart.resize();
+        if (recoveryCompareChart) recoveryCompareChart.resize();
       }
 
       onMounted(async () => {
@@ -1849,6 +1893,8 @@
         if (trendChart) trendChart.dispose();
         if (modeChart) modeChart.dispose();
         if (curveChartInstance) curveChartInstance.dispose();
+        if (recoveryTrendChart) recoveryTrendChart.dispose();
+        if (recoveryCompareChart) recoveryCompareChart.dispose();
       });
 
       function openH5Game() {
@@ -2000,6 +2046,7 @@
         refreshAll,
         formatTime,
         gameLabel,
+        actionLabel,
         gameTagType,
         complianceColor,
       };

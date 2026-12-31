@@ -5,12 +5,18 @@
       <view class="ank-icon-btn" bindtap="onBack">
         <text class="ank-back-arrow">‹</text>
       </view>
-      <view class="ank-seg" wx:if="{{ mode === 'beat' }}">
-        <view class="ank-seg-item {{ mode === 'keep' ? 'active' : '' }}" data-mode="keep" bindtap="switchMode">跟练</view>
-        <view class="ank-seg-item {{ mode === 'beat' ? 'active' : '' }}" data-mode="beat" bindtap="switchMode">节奏</view>
+      <view class="ank-beat-top-r" wx:if="{{ mode === 'beat' }}">
+        <view class="ank-seg">
+          <view class="ank-seg-item {{ mode === 'keep' ? 'active' : '' }}" data-mode="keep" bindtap="switchMode">跟练</view>
+          <view class="ank-seg-item {{ mode === 'beat' ? 'active' : '' }}" data-mode="beat" bindtap="switchMode">节奏</view>
+        </view>
+        <view class="ank-meta-r">
+          <view class="ank-ghost-sm" bindtap="openMore">设置</view>
+          <view class="ank-finish-sm" bindtap="onFinishTap">完成</view>
+        </view>
       </view>
       <view class="ap-top-row" wx:else>
-        <text class="ap-top-cnt">{{ statusCounterText }}</text>
+        <text class="ap-top-cnt">{{ foot === 'right' ? '右脚' : '左脚' }}·{{ action === 'dorsi' ? '勾脚' : (action === 'both' ? '往复' : '下压') }} · {{ statusCounterText }}</text>
         <view class="ap-top-acts">
           <text class="ap-top-btn" bindtap="openMore">设置</text>
           <text class="ap-top-btn is-done" bindtap="onFinishTap">完成</text>
@@ -19,8 +25,8 @@
     </view>
   </view>
 
-  <!-- 仅节奏模式保留次级栏 -->
-  <view class="ank-meta" wx:if="{{ mode === 'beat' }}">
+  <!-- 旧版节奏模式多余第二行顶栏已合并进极薄 HUD，彻底释放 3D 音游大轨道高度 -->
+  <view class="ank-meta" wx:if="{{ false && mode === 'beat' }}">
     <view class="ank-meta-l" bindtap="toggleFoot">
       <text class="ank-foot-tag">{{ foot === 'right' ? '右脚' : '左脚' }}</text>
       <text class="ank-counter">{{ statusCounterText }}</text>
@@ -40,6 +46,8 @@
     <!-- 绝对居中的 3D 裸足，四周零干扰 -->
     <view class="ap-stage">
       <canvas id="ankleCanvas" type="2d" class="ank-canvas {{ (showExitModal || showDone || showMore || showTable) ? 'is-offscreen' : '' }}"></canvas>
+      <view class="ank-skip-pill is-light" wx:if="{{ showSkipCal }}" catchtouchstart="noop" catchtouchend="noop" catchtap="skipCalibration">跳过校准 ›</view>
+      <view class="ank-pause-pill" wx:if="{{ paused && !showExitModal && !showDone && !showMore && !showTable }}" catchtap="togglePause">已暂停 · 点击继续 ▶</view>
       <view class="ank-judge-pill" wx:if="{{ judgeText }}" style="background: {{ judgeColor }};">{{ judgeText }}</view>
     </view>
 
@@ -52,7 +60,7 @@
       <view class="ap-meter">
         <view class="ank-meter-track">
           <view class="ank-meter-zone" wx:if="{{ showZone }}" style="left: {{ zoneLeftPct }}%; width: {{ zoneWidthPct }}%;"></view>
-          <view class="ank-meter-red" style="left: {{ redlinePct }}%;"></view>
+          <view class="ank-meter-red" wx:if="{{ showZone }}" style="left: {{ redlinePct }}%;"></view>
           <view class="ank-meter-orb {{ overRedline ? 'is-red' : (inRangeNow ? 'is-ok' : '') }}" style="left: {{ orbPct }}%;"></view>
         </view>
       </view>
@@ -61,21 +69,21 @@
 
   <!-- ==================== 节奏模式：1:1 复刻《节奏大师》炫酷音游舞台 ==================== -->
   <view class="ank-beat-wrap {{ rmFeverOn ? 'is-fever' : '' }}" wx:else>
-    <!-- 节奏大师炫酷游戏顶栏 HUD -->
+    <!-- 极薄单行音游 HUD（释放 75%+ 大纵深轨道空间） -->
     <view class="rm-hud">
       <view class="rm-hud-l">
         <view class="rm-hud-grade is-{{ rmGradeClass }}">{{ rmGrade }}</view>
         <view class="rm-hud-score-box">
           <view class="rm-hud-top-tags">
-            <text class="rm-hud-score-lbl">SCORE</text>
-            <text class="rm-hud-fever-tag" wx:if="{{ rmFeverOn }}">🔥 FEVER ×2</text>
+            <text class="rm-hud-score-lbl">{{ foot === 'right' ? '右脚' : '左脚' }}·{{ action === 'dorsi' ? '勾脚' : (action === 'both' ? '往复' : '下压') }} · {{ statusCounterText }}</text>
+            <text class="rm-hud-fever-tag" wx:if="{{ rmFeverOn }}">FEVER ×2</text>
           </view>
           <text class="rm-hud-score">{{ rmScoreText }}</text>
         </view>
       </view>
       <view class="rm-hud-r">
         <view class="rm-hp-row">
-          <text class="rm-hp-lbl">⚡ ENERGY</text>
+          <text class="rm-hp-lbl">ENERGY</text>
           <text class="rm-hp-pct">{{ rmHpPct }}%</text>
         </view>
         <view class="rm-hp-track">
@@ -83,9 +91,14 @@
         </view>
       </view>
     </view>
-    <!-- 歌曲总进度彩虹细光条 -->
-    <view class="rm-song-prog">
-      <view class="rm-song-prog-fill" style="width: {{ rmSongProgPct }}%;"></view>
+    <!-- 实时 3 星闯关进度条（点亮 1星 → 2星 → 3星） -->
+    <view class="rm-star-bar">
+      <view class="rm-star-track">
+        <view class="rm-star-fill" style="width: {{ rmStarProgPct }}%;"></view>
+        <view class="rm-star-node n1 {{ rmStars >= 1 ? 'is-lit' : '' }}">★</view>
+        <view class="rm-star-node n2 {{ rmStars >= 2 ? 'is-lit' : '' }}">★</view>
+        <view class="rm-star-node n3 {{ rmStars >= 3 ? 'is-lit' : '' }}">★</view>
+      </view>
     </view>
     <!-- 60fps 3D 透视下落轨道 Canvas（支持直接按压屏幕轨道判定区打击！） -->
     <view
@@ -95,20 +108,20 @@
       bindtouchcancel="onHoldEnd"
     >
       <canvas id="ankleCanvas" type="2d" class="ank-canvas {{ (showExitModal || showDone || showMore || showTable) ? 'is-offscreen' : '' }}"></canvas>
+      <view class="ank-skip-pill is-dark" wx:if="{{ showSkipCal }}" catchtouchstart="noop" catchtouchend="noop" catchtap="skipCalibration">跳过校准 ›</view>
     </view>
   </view>
 
-  <!-- 极简底部控制区（留白充裕，仅 3 项） -->
+  <!-- 极简底部控制区（留白充裕，恒定 3 项不挤压） -->
   <view class="ank-bar">
     <view class="ank-btn is-sec" bindtap="togglePause">{{ paused ? '继续' : '暂停' }}</view>
-    <view class="ank-btn is-sec" wx:if="{{ showSkipCal }}" bindtap="skipCalibration">跳过校准</view>
     <view
       class="ank-btn is-pri {{ simHolding ? 'pressing' : '' }}"
       wx:if="{{ !bleConnected }}"
       bindtouchstart="onHoldStart"
       bindtouchend="onHoldEnd"
       bindtouchcancel="onHoldEnd"
-    >按住下压脚尖</view>
+    >{{ action === 'plantar' ? '按住下压脚尖' : '按住向上勾脚' }}</view>
     <view class="ank-btn is-demo {{ autoDemo ? 'active' : '' }}" wx:if="{{ !bleConnected }}" bindtap="toggleAuto">{{ autoDemo ? '停止' : '演示' }}</view>
     <view class="ank-ble-pill" wx:if="{{ bleConnected }}">
       <view class="ank-ble-dot"></view>
@@ -128,14 +141,35 @@
         <view class="ank-opt-row" bindtap="recalibrateFromMore">
           <view class="ank-opt-l">
             <text class="ank-opt-t">重新测试个人基线</text>
-            <text class="ank-opt-s">3 秒静息 + 3 次舒适下压 · 重新标定合格区间</text>
+            <text class="ank-opt-s">约 12 秒感应稳态校准 · 左右脚独立保存基线</text>
           </view>
           <text class="ank-opt-v">重测 ›</text>
+        </view>
+        <view class="ank-opt-row" bindtap="switchMode">
+          <view class="ank-opt-l">
+            <text class="ank-opt-t">切换训练界面模式</text>
+            <text class="ank-opt-s">{{ mode === 'beat' ? '当前：星海音游模式（点击切至极简跟练）' : '当前：3D 极简跟练（点击切至星海音游）' }}</text>
+          </view>
+          <text class="ank-opt-v">切换 ›</text>
         </view>
         <view class="ank-opt-row" bindtap="togglePace">
           <view class="ank-opt-l">
             <text class="ank-opt-t">跟练节奏速度</text>
             <text class="ank-opt-s">{{ pace === 'gentle' ? '舒缓（16秒/次 · 推荐康复）' : '标准（12秒/次）' }}</text>
+          </view>
+          <text class="ank-opt-v">切换 ›</text>
+        </view>
+        <view class="ank-opt-row" wx:if="{{ mode === 'beat' }}" bindtap="cycleRmSpeed">
+          <view class="ank-opt-l">
+            <text class="ank-opt-t">音符流速</text>
+            <text class="ank-opt-s">{{ rmSpeed }}x · 数值越大音符下落越快</text>
+          </view>
+          <text class="ank-opt-v">切换 ›</text>
+        </view>
+        <view class="ank-opt-row" bindtap="cycleAction">
+          <view class="ank-opt-l">
+            <text class="ank-opt-t">当前训练动作</text>
+            <text class="ank-opt-s">{{ action === 'dorsi' ? '向上勾脚（贴小腿前外侧）' : (action === 'both' ? '上下往复（勾脚实测 + 下压拉伸）' : '脚尖下压（贴小腿后侧）') }}</text>
           </view>
           <text class="ank-opt-v">切换 ›</text>
         </view>
@@ -156,7 +190,7 @@
         <view class="ank-opt-row" bindtap="openTableFromMore">
           <view class="ank-opt-l">
             <text class="ank-opt-t">7 天打卡执行表</text>
-            <text class="ank-opt-s">查看每日早/午/下午/晚 4 时段记录</text>
+            <text class="ank-opt-s">查看每日各时段打卡记录</text>
           </view>
           <text class="ank-opt-v">查看 ›</text>
         </view>
@@ -181,24 +215,34 @@
           <text class="td c-day">第{{ item.dayIndex }}天</text>
           <text class="td {{ s.status === 'done' ? 'ok' : (s.status === 'partial' ? 'part' : 'none') }}" wx:for="{{ item.slots }}" wx:for-item="s" wx:key="key">{{ s.status === 'done' ? ('✓' + s.sets) : (s.sets > 0 ? (s.sets + '/' + s.targetSets) : '—') }}</text>
         </view>
+        <view class="ank-tbl-empty" wx:if="{{ !days || days.length === 0 }}">暂无打卡记录，完成一次训练后自动生成</view>
       </scroll-view>
     </view>
   </view>
 
   <!-- 完成结算弹层：节奏模式弹出 1:1《节奏大师》炫酷结算大殿；跟练模式保持 Keep 极简卡 -->
   <view class="ank-modal {{ mode === 'beat' ? 'is-center' : '' }}" wx:if="{{ showDone }}">
-    <view class="ank-mask" bindtap="closeDone"></view>
+    <view class="ank-mask" bindtap="noop"></view>
 
-    <!-- 1:1 节奏大师炫酷战绩结算大殿 -->
+    <!-- 节奏模式战绩结算大殿（3 颗大星星依次点亮 + 准度 + 下一首直切） -->
     <view class="rm-result-card" wx:if="{{ mode === 'beat' }}">
-      <view class="rm-res-banner">★ 演奏通关 · STAGE CLEAR ★</view>
+      <view class="rm-res-banner">{{ rmIsNewRecord ? '★ NEW RECORD · 刷新纪录 ★' : 'STAGE CLEAR · 演奏完成' }}</view>
+      <view class="rm-res-stars">
+        <text class="rm-rstar d1 {{ rmStars >= 1 ? 'is-lit' : '' }}">★</text>
+        <text class="rm-rstar is-mid d2 {{ rmStars >= 2 ? 'is-lit' : '' }}">★</text>
+        <text class="rm-rstar d3 {{ rmStars >= 3 ? 'is-lit' : '' }}">★</text>
+      </view>
+      <view class="rm-res-badges" wx:if="{{ rmFullCombo || rmIsNewRecord }}">
+        <text class="rm-res-pill is-fc" wx:if="{{ rmFullCombo }}">FULL COMBO</text>
+        <text class="rm-res-pill is-nr" wx:if="{{ rmIsNewRecord }}">NEW BEST</text>
+      </view>
       <view class="rm-res-grade-wrap">
         <view class="rm-res-ring-out"></view>
         <view class="rm-res-ring-in"></view>
         <view class="rm-res-grade is-{{ rmGradeClass }}">{{ rmGrade }}</view>
       </view>
       <view class="rm-res-score">{{ rmScoreText }}</view>
-      <view class="rm-res-sub">康复合格率 {{ finalRate }}% · 有效 {{ finalSets }}/{{ targetSets }} 次 · 已同步打卡</view>
+      <view class="rm-res-sub">准度 {{ rmAccPct }}% · 康复合格率 {{ finalRate }}% · 有效 {{ finalSets }}/{{ targetSets }} 次</view>
 
       <view class="rm-res-stats">
         <view class="rm-stat-box is-perf">
@@ -220,9 +264,10 @@
       </view>
 
       <view class="rm-res-actions">
-        <view class="rm-res-btn-pri" bindtap="restartSession">⚡ 再来一曲</view>
-        <view class="rm-res-btn-sec" bindtap="goHome">返回选歌</view>
+        <view class="rm-res-btn-pri" bindtap="playNextSong">▶ 下一首</view>
+        <view class="rm-res-btn-sec" bindtap="restartSession">↻ 再来一曲</view>
       </view>
+      <view class="rm-res-back-link" bindtap="goHome">返回选曲大厅</view>
     </view>
 
     <!-- Keep 跟练模式极简结算卡 -->
@@ -230,7 +275,7 @@
       <view class="ank-done-badge">✓ 本组足踝训练已完成 · 已同步打卡</view>
       <view class="ank-done-big">{{ finalSets }} <text class="ank-done-sm">/ {{ targetSets }} 次合格</text></view>
       <view class="ank-done-row">
-        <view class="ank-done-box"><text class="dk">训练脚别</text><text class="dv">{{ foot === 'right' ? '右脚 R' : '左脚 L' }}</text></view>
+        <view class="ank-done-box"><text class="dk">训练部位</text><text class="dv">{{ foot === 'right' ? '右脚' : '左脚' }}·{{ action === 'dorsi' ? '勾脚' : (action === 'both' ? '往复' : '下压') }}</text></view>
         <view class="ank-done-box"><text class="dk">动作合格率</text><text class="dv green">{{ finalRate }}%</text></view>
         <view class="ank-done-box"><text class="dk">训练时长</text><text class="dv">{{ finalDur }}s</text></view>
       </view>

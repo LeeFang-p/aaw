@@ -33,6 +33,7 @@ const FALLBACK_CONFIG = {
   difficultyMaxScale: 1.6,
   difficultyRampSec: 90,
   battleEnabled: true,
+  defaultAction: 'plantar',
 };
 
 function getApiBase() {
@@ -62,9 +63,21 @@ function getPatientId() {
 }
 
 function setPatientId(pid) {
-  const clean = String(pid || 'default').trim().toUpperCase() || 'default';
+  const clean = String(pid || '').trim().toUpperCase();
+  if (!clean || clean === 'DEFAULT') {
+    wx.removeStorageSync(STORAGE_KEYS.PATIENT_ID);
+    return getPatientId();
+  }
   wx.setStorageSync(STORAGE_KEYS.PATIENT_ID, clean);
   return clean;
+}
+
+function clearPatientSession() {
+  try {
+    wx.removeStorageSync(STORAGE_KEYS.PROFILE);
+    wx.removeStorageSync(STORAGE_KEYS.PATIENT_ID);
+  } catch (e) {}
+  return getPatientId();
 }
 
 function getCachedConfig() {
@@ -122,6 +135,9 @@ async function saveConfig(partial = {}) {
     next.maxDisplayMv = Math.max(350, Math.round(d * 1.25));
   }
   wx.setStorageSync(STORAGE_KEYS.CONFIG, next);
+  if (!pid || pid === 'default' || /^G[A-Z0-9]+$/i.test(pid)) {
+    return { ok: true, fromServer: false, config: next };
+  }
   try {
     const res = await request('PUT', `/api/config?patientId=${encodeURIComponent(pid)}`, next);
     if (res && res.ok && res.config) {
@@ -409,7 +425,7 @@ async function fetchAnkleCheckin(patientId) {
     patientId: pid,
     todayKey: dk,
     currentSlot: 'morning',
-    settings: { foot: 'left', targetSets: 20, holdSec: 4, includeCircle: true },
+    settings: { foot: 'left', action: 'plantar', targetSets: 20, holdSec: 4, includeCircle: true },
     today: { dayIndex: 1, date: dk, isToday: true, doneCount: 0, totalSlots: 4, dayStatus: 'pending', slots },
     days: [{ dayIndex: 1, date: dk, isToday: true, doneCount: 0, totalSlots: 4, dayStatus: 'pending', slots }],
   };
@@ -473,6 +489,7 @@ module.exports = {
   setApiBase,
   getPatientId,
   setPatientId,
+  clearPatientSession,
   wxLogin,
   getLocalProfile,
   getEffortHabit,

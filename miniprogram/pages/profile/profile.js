@@ -63,18 +63,13 @@ Page({
         stageDesc: st.desc,
         phoneBound: Boolean(existing.phoneMask),
         phoneMask: existing.phoneMask || '',
+        agreedPrivacy: true,
         hasExisting: true,
+        wxReady: true,
       });
     }
 
-    // 静默获取微信登录凭证，建立微信身份联动
-    wx.login({
-      success: (res) => {
-        if (res && res.code) {
-          this.setData({ wxReady: true, wxCode: res.code });
-        }
-      },
-    });
+    // 合规要求：进入页面不自动调用 wx.login，仅在用户勾选隐私指引并主动点击「登录并同步训练档案」时调用
     this._loadDictionaries();
   },
 
@@ -119,9 +114,7 @@ Page({
 
   onNickInput(e) {
     const val = (e.detail && e.detail.value) || '';
-    const patch = { nickName: val };
-    if (!this.data.realName && val) patch.realName = val;
-    this.setData(patch);
+    this.setData({ nickName: val, realName: val });
   },
 
   onGetPhoneNumber(e) {
@@ -195,8 +188,8 @@ Page({
             nickName: this.data.nickName || name,
             realName: name,
             muscle: this.data.muscle || MUSCLE_OPTIONS[0],
-            stage: '标准康复',
-            presetId: 'mid_endurance',
+            stage: (existing && existing.stage) || undefined,
+            presetId: (existing && existing.presetId) || 'mid_endurance',
             agreedPrivacy: true,
           });
           wx.hideLoading();
@@ -237,8 +230,7 @@ Page({
       success: (res) => {
         if (res.confirm) {
           this._leaving = true;
-          api.setLocalProfile(null);
-          api.setPatientId('default');
+          api.clearPatientSession();
           wx.showToast({ title: '已清除', icon: 'none' });
           setTimeout(() => wx.navigateBack({ fail: () => { this._leaving = false; } }), 500);
         }

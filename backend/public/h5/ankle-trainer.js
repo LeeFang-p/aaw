@@ -42,6 +42,7 @@
     beatReps: 20,
     mode: 'keep', // 'keep' | 'beat'
     foot: 'left', // 'left' | 'right'
+    action: 'plantar', // 'plantar' | 'dorsi' | 'both'
     posture: 'lying', // 'lying' | 'standing'
     voiceOn: true,
     bgmTrackId: 'edm',
@@ -152,7 +153,7 @@
       try {
         if (!ankVoiceAudio) ankVoiceAudio = new Audio();
         ankVoiceAudio.pause();
-        ankVoiceAudio.src = `/h5/assets/voice/${clip}`;
+        ankVoiceAudio.src = `${H5_ROOT}/h5/assets/voice/${clip}`;
         ankVoiceAudio.volume = 0.96;
         if (ankBgmAudio) ankBgmAudio.volume = 0.14;
         ankVoiceAudio.onended = () => { if (ankBgmAudio) ankBgmAudio.volume = 0.34; };
@@ -182,7 +183,10 @@
     A.minInRangeRatio = Math.max(0.3, Math.min(0.9, Number(cfg.minInRangeRatio || 60) / 100));
     A.relaxBoundPct = Math.max(15, Math.min(60, Number(cfg.relaxBoundPct || 30)));
     A.rampGraceSec = Math.max(0, Math.min(1.5, Number(cfg.rampGraceMs !== undefined ? cfg.rampGraceMs : 500) / 1000));
-    A.calReps = Math.max(3, Math.min(10, Number(cfg.calibrationReps || 5)));
+    A.calReps = Math.max(2, Math.min(5, Number(cfg.calibrationReps || 3)));
+    if (!A._userPickedAction && ['plantar', 'dorsi', 'both'].includes(cfg.defaultAction)) {
+      A.action = cfg.defaultAction;
+    }
     if (A.personalBaseMv > 0) {
       A.rangeMinMv = Math.max(10, Math.round((A.personalBaseMv * A.lowerBoundPct) / 100));
       A.rangeMaxMv = Math.max(A.rangeMinMv + 12, Math.round((A.personalBaseMv * A.upperBoundPct) / 100));
@@ -451,21 +455,23 @@
     if (!A.checkinData || !A.checkinData.today) return;
     const today = A.checkinData.today;
     const cur = A.checkinData.currentSlot;
-    const pct = Math.round(((today.doneCount || 0) / 4) * 100);
-    if ($('ckDoneBig')) $('ckDoneBig').textContent = `${today.doneCount || 0}/4`;
+    const totalSlots = Math.max(1, Number(today.totalSlots || (today.slots && today.slots.length) || 4));
+    const pct = Math.round(((today.doneCount || 0) / totalSlots) * 100);
+    if ($('ckDoneBig')) $('ckDoneBig').textContent = `${today.doneCount || 0}/${totalSlots}`;
     if ($('ckRingVisual')) $('ckRingVisual').style.setProperty('--pct', String(pct));
-    if ($('hubMiniNum')) $('hubMiniNum').textContent = `${today.doneCount || 0}/4`;
+    if ($('hubMiniNum')) $('hubMiniNum').textContent = `${today.doneCount || 0}/${totalSlots}`;
     if ($('hubMiniRing')) $('hubMiniRing').style.setProperty('--pct', String(pct));
     const totalTodayReps = (today.slots || []).reduce((acc, x) => acc + Number(x.sets || 0), 0);
+    const slotNames = (today.slots || []).map((s) => s.label).join(' · ');
     if ($('hubMiniSub')) {
       $('hubMiniSub').textContent = totalTodayReps > 0
         ? `今日已累计 ${totalTodayReps} 次 · 点击查看 7 天执行表`
-        : '早 9 · 午 13 · 下午 17 · 晚 21 点';
+        : (slotNames || '早 9 · 午 13 · 下午 17 · 晚 21 点');
     }
     if ($('ckRingSub')) {
       $('ckRingSub').textContent = totalTodayReps > 0
-        ? `今日已累计完成 ${totalTodayReps} 次脚尖下压`
-        : '每日 4 个时段，规律完成更有效';
+        ? `今日已累计完成 ${totalTodayReps} 次足踝训练`
+        : `每日 ${totalSlots} 个时段，规律完成更有效`;
     }
     if (!wrap) return;
     wrap.innerHTML = today.slots.map((s) => {
@@ -494,8 +500,10 @@
         <td>${stTxt}</td>
       </tr>`;
     }).join('');
+    const headSlots = (A.checkinData.days[0] && A.checkinData.days[0].slots) || [];
+    const thHtml = headSlots.map((s) => `<th>${s.label}</th>`).join('');
     const html = `<table class="ank-tbl">
-      <thead><tr><th>日期</th><th>早9点</th><th>午13点</th><th>下午17点</th><th>晚21点</th><th>当日状态</th></tr></thead>
+      <thead><tr><th>日期</th>${thHtml}<th>当日状态</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
     if ($('ankTableWrap')) $('ankTableWrap').innerHTML = html;
@@ -509,6 +517,7 @@
         A.checkinData = res;
         if (res.settings) {
           A.foot = res.settings.foot === 'right' ? 'right' : 'left';
+          if (['plantar', 'dorsi', 'both'].includes(res.settings.action)) A.action = res.settings.action;
           A.targetReps = res.settings.targetSets || 20;
           A.holdSec = res.settings.holdSec || 4;
         }
@@ -673,6 +682,7 @@
             patientId: getPid(),
             ward: (b && b.state && b.state.userWard) || '',
             foot: A.foot,
+            action: A.action || 'plantar',
             posture: A.posture,
             mode: A.mode,
             targetReps: A.targetReps,

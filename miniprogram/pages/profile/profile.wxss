@@ -1,7 +1,7 @@
 .ios-page {
   min-height: 100vh;
   background: #f2f2f7;
-  padding: 28rpx 32rpx 64rpx;
+  padding: 28rpx 32rpx calc(64rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
   color: #1d1d1f;
 }

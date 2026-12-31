@@ -46,7 +46,7 @@ const DB_CONFIG = {
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  dateStrings: false,
+  dateStrings: true,
   allowPublicKeyRetrieval: true,
 };
 
@@ -63,11 +63,47 @@ function toMysqlDt(iso) {
 
 function fromMysqlDt(val) {
   if (!val) return '';
-  if (val instanceof Date) return val.toISOString();
-  const s = String(val);
+  if (val instanceof Date) {
+    const p = (n, w = 2) => String(n).padStart(w, '0');
+    const s = `${val.getFullYear()}-${p(val.getMonth() + 1)}-${p(val.getDate())}T${p(val.getHours())}:${p(val.getMinutes())}:${p(val.getSeconds())}.${p(val.getMilliseconds(), 3)}Z`;
+    const d = new Date(s);
+    return Number.isNaN(d.getTime()) ? val.toISOString() : d.toISOString();
+  }
+  const s = String(val).trim();
+  if (!s) return '';
   if (s.includes('T')) return s;
   const d = new Date(s.replace(' ', 'T') + 'Z');
   return Number.isNaN(d.getTime()) ? s : d.toISOString();
+}
+
+function formatMysqlDateOnly(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${val.getFullYear()}-${p(val.getMonth() + 1)}-${p(val.getDate())}`;
+  }
+  return String(val).slice(0, 10);
+}
+
+async function ensureSchemaColumns() {
+  if (!pool) return;
+  const addColIfMissing = async (table, col, ddl) => {
+    const [rows] = await pool.query(`SHOW COLUMNS FROM ${table} LIKE ?`, [col]);
+    if (!rows || rows.length === 0) {
+      await pool.query(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+    }
+  };
+  try {
+    await addColIfMissing('training_sessions', 'target_min_mv', 'DECIMAL(8,2) DEFAULT NULL');
+    await addColIfMissing('training_sessions', 'danger_threshold_mv', 'DECIMAL(8,2) DEFAULT NULL');
+    await addColIfMissing('training_sessions', 'action', "VARCHAR(16) DEFAULT 'plantar'");
+    await addColIfMissing('ankle_checkins', 'action', "VARCHAR(16) DEFAULT 'plantar'");
+    await addColIfMissing('ankle_user_settings', 'target_sets', 'INT DEFAULT 20');
+    await addColIfMissing('ankle_user_settings', 'action', "VARCHAR(16) DEFAULT 'plantar'");
+    await pool.query('ALTER TABLE dictionaries MODIFY COLUMN label VARCHAR(512) NOT NULL');
+  } catch (e) {
+    console.warn('[MySQL] ensureSchemaColumns warning:', e.message);
+  }
 }
 
 function parseJsonSafe(val, fallback) {
@@ -111,7 +147,7 @@ async function loadStoreFromMysql() {
     avatarUrl: r.avatar_url || '',
     wxOpenId: r.wx_open_id || undefined,
     wxCode: r.wx_code || '',
-    muscle: r.muscle || '小腿三头肌',
+    muscle: r.muscle || '足踝肌群 (小腿前侧)',
     stage: r.stage || '',
     presetId: r.preset_id || 'mid_endurance',
     lastLoginAt: fromMysqlDt(r.last_login_at) || undefined,
@@ -164,57 +200,76 @@ async function loadStoreFromMysql() {
       gameParams: gp.gameParams || gp,
       perGame: gp.perGame || undefined,
       checkinSlots: Array.isArray(gp.checkinSlots) ? gp.checkinSlots : undefined,
+      defaultAction: ['plantar', 'dorsi', 'both'].includes(gp.defaultAction) ? gp.defaultAction : 'plantar',
       updatedAt: fromMysqlDt(r.updated_at),
     };
   }
 
-  const sessions = sessionRows.map((r) => ({
-    id: r.id,
-    patientId: r.patient_id,
-    patientName: r.patient_name || '',
-    ward: r.ward || '',
-    deviceId: r.device_id || '',
-    gameMode: r.game_mode || 'cruise',
-    gameTitle: r.game_title || '',
-    foot: r.foot || undefined,
-    posture: r.posture || undefined,
-    score: Number(r.score || 0),
-    qualifiedReps: Number(r.qualified_reps || 0),
-    completedReps: Number(r.completed_reps || 0),
-    underReps: Number(r.under_reps || 0),
-    overReps: Number(r.over_reps || 0),
-    relaxFailReps: Number(r.relax_fail_reps || 0),
-    targetReps: Number(r.target_reps || 0),
-    complianceRate: Number(r.compliance_rate || 0),
-    durationSec: Number(r.duration_sec || 0),
-    maxRmsMv: Number(r.max_rms_mv || 0),
-    avgRmsMv: Number(r.avg_rms_mv || 0),
-    baselineMv: Number(r.baseline_mv || 0),
-    rangeMinMv: r.range_min_mv !== null && r.range_min_mv !== undefined ? Number(r.range_min_mv) : undefined,
-    rangeMaxMv: r.range_max_mv !== null && r.range_max_mv !== undefined ? Number(r.range_max_mv) : undefined,
-    alertCount: Number(r.alert_count || 0),
-    source: r.source === 'simulator' ? 'simulator' : 'ble',
-    envelopeCurve: parseJsonSafe(r.envelope_curve, []),
-    createdAt: fromMysqlDt(r.created_at),
-  }));
+  const sessions = sessionRows.map((r) => {
+    const pCfg = configs[r.patient_id] || configs.default || {};
+    const rMin = r.range_min_mv !== null && r.range_min_mv !== undefined ? Number(r.range_min_mv) : undefined;
+    const rMax = r.range_max_mv !== null && r.range_max_mv !== undefined ? Number(r.range_max_mv) : undefined;
+    const tMin = r.target_min_mv !== null && r.target_min_mv !== undefined
+      ? Number(r.target_min_mv)
+      : (rMin !== undefined ? rMin : Number(pCfg.targetMinMv || 70));
+    const dLine = r.danger_threshold_mv !== null && r.danger_threshold_mv !== undefined
+      ? Number(r.danger_threshold_mv)
+      : Number(pCfg.dangerThresholdMv || 260);
+    return {
+      id: r.id,
+      patientId: r.patient_id,
+      patientName: r.patient_name || '',
+      ward: r.ward || '',
+      deviceId: r.device_id || '',
+      gameMode: r.game_mode || 'cruise',
+      gameTitle: r.game_title || '',
+      foot: r.foot || undefined,
+      action: r.action || undefined,
+      posture: r.posture || undefined,
+      score: Number(r.score || 0),
+      qualifiedReps: Number(r.qualified_reps || 0),
+      completedReps: Number(r.completed_reps || 0),
+      underReps: Number(r.under_reps || 0),
+      overReps: Number(r.over_reps || 0),
+      relaxFailReps: Number(r.relax_fail_reps || 0),
+      targetReps: Number(r.target_reps || 0),
+      complianceRate: Number(r.compliance_rate || 0),
+      durationSec: Number(r.duration_sec || 0),
+      maxRmsMv: Number(r.max_rms_mv || 0),
+      avgRmsMv: Number(r.avg_rms_mv || 0),
+      baselineMv: Number(r.baseline_mv || 0),
+      rangeMinMv: rMin,
+      rangeMaxMv: rMax,
+      targetMinMv: tMin,
+      dangerThresholdMv: dLine,
+      alertCount: Number(r.alert_count || 0),
+      source: r.source === 'simulator' ? 'simulator' : 'ble',
+      envelopeCurve: parseJsonSafe(r.envelope_curve, []),
+      createdAt: fromMysqlDt(r.created_at),
+    };
+  });
 
-  const alerts = alertRows.map((r) => ({
-    id: r.id,
-    patientId: r.patient_id,
-    patientName: r.patient_name || '',
-    deviceId: r.device_id || '',
-    deviceName: r.device_name || '',
-    level: r.level || 'danger',
-    rmsMv: Number(r.rms_mv || 0),
-    peakMv: Number(r.peak_mv || 0),
-    thresholdMv: Number(r.threshold_mv || 0),
-    sustainMs: Number(r.sustain_ms || 0),
-    source: r.source === 'simulator' ? 'simulator' : 'ble',
-    acknowledged: Boolean(r.acknowledged),
-    note: r.note || '',
-    createdAt: fromMysqlDt(r.created_at),
-    ackAt: fromMysqlDt(r.ack_at) || undefined,
-  }));
+  const alerts = alertRows.map((r) => {
+    const ackIso = fromMysqlDt(r.ack_at) || undefined;
+    return {
+      id: r.id,
+      patientId: r.patient_id,
+      patientName: r.patient_name || '',
+      deviceId: r.device_id || '',
+      deviceName: r.device_name || '',
+      level: r.level || 'danger',
+      rmsMv: Number(r.rms_mv || 0),
+      peakMv: Number(r.peak_mv || 0),
+      thresholdMv: Number(r.threshold_mv || 0),
+      sustainMs: Number(r.sustain_ms || 0),
+      source: r.source === 'simulator' ? 'simulator' : 'ble',
+      acknowledged: Boolean(r.acknowledged),
+      note: r.note || '',
+      createdAt: fromMysqlDt(r.created_at),
+      ackAt: ackIso,
+      ackedAt: ackIso,
+    };
+  });
 
   const ankleCheckins = {};
   for (const r of ankleSetRows) {
@@ -222,8 +277,10 @@ async function loadStoreFromMysql() {
       startDate: '',
       settings: {
         foot: r.foot === 'right' ? 'right' : 'left',
+        action: ['plantar', 'dorsi', 'both'].includes(r.action) ? r.action : 'plantar',
         posture: r.posture === 'standing' ? 'standing' : 'lying',
-        holdSec: Number(r.hold_sec || 4),
+        targetSets: Number(r.target_sets || 20),
+        holdSec: Number(r.hold_sec || 6),
         personalBaseMv: r.personal_base_mv !== null ? Number(r.personal_base_mv) : 0,
         rangeMinMv: r.range_min_mv !== null ? Number(r.range_min_mv) : 0,
         rangeMaxMv: r.range_max_mv !== null ? Number(r.range_max_mv) : 0,
@@ -236,15 +293,14 @@ async function loadStoreFromMysql() {
     if (!ankleCheckins[pid]) {
       ankleCheckins[pid] = { startDate: '', settings: {}, days: {} };
     }
-    const dk = r.checkin_date instanceof Date
-      ? r.checkin_date.toISOString().slice(0, 10)
-      : String(r.checkin_date).slice(0, 10);
+    const dk = formatMysqlDateOnly(r.checkin_date);
     if (!ankleCheckins[pid].days[dk]) ankleCheckins[pid].days[dk] = {};
     ankleCheckins[pid].days[dk][r.slot_key] = {
       sets: Number(r.sets_completed || 0),
       qualifiedReps: Number(r.qualified_reps || 0),
       targetSets: Number(r.target_sets || 20),
       foot: r.foot || 'left',
+      action: r.action || 'plantar',
       posture: r.posture || 'lying',
       mode: r.mode || 'keep',
       avgRmsMv: Number(r.avg_rms_mv || 0),
@@ -359,7 +415,7 @@ async function persistStoreToMysql(store) {
             p.avatarUrl || '',
             p.wxOpenId || null,
             p.wxCode || '',
-            p.muscle || '小腿三头肌',
+            p.muscle || '足踝肌群 (小腿前侧)',
             p.stage || '',
             p.presetId || 'mid_endurance',
             toMysqlDt(p.lastLoginAt),
@@ -376,6 +432,7 @@ async function persistStoreToMysql(store) {
           gameParams: c.gameParams || {},
           perGame: c.perGame || undefined,
           checkinSlots: Array.isArray(c.checkinSlots) ? c.checkinSlots : undefined,
+          defaultAction: ['plantar', 'dorsi', 'both'].includes(c.defaultAction) ? c.defaultAction : 'plantar',
         };
         await conn.query(
           `INSERT INTO threshold_configs (
@@ -419,9 +476,9 @@ async function persistStoreToMysql(store) {
             Number(c.maxDisplayMv || 350),
             Number(c.lowerBoundPct || 70),
             Number(c.upperBoundPct || 130),
-            Number(c.calibrationReps || 5),
+            Number(c.calibrationReps || 3),
             Number(c.targetReps || 20),
-            Number(c.holdSec || 4),
+            Number(c.holdSec || 6),
             Number(c.minInRangeRatio !== undefined ? c.minInRangeRatio : 60),
             Number(c.relaxBoundPct !== undefined ? c.relaxBoundPct : 30),
             Number(c.rampGraceMs !== undefined ? c.rampGraceMs : 500),
@@ -453,17 +510,22 @@ async function persistStoreToMysql(store) {
       for (const s of store.sessions) {
         await conn.query(
           `INSERT INTO training_sessions (
-             id, patient_id, patient_name, ward, device_id, game_mode, game_title, foot, posture,
+             id, patient_id, patient_name, ward, device_id, game_mode, game_title, foot, action, posture,
              score, qualified_reps, completed_reps, under_reps, over_reps, relax_fail_reps, target_reps,
              compliance_rate, duration_sec, max_rms_mv, avg_rms_mv, baseline_mv, range_min_mv, range_max_mv,
-             alert_count, source, envelope_curve, created_at
-           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             target_min_mv, danger_threshold_mv, alert_count, source, envelope_curve, created_at
+           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON DUPLICATE KEY UPDATE
              patient_name=VALUES(patient_name), ward=VALUES(ward), game_title=VALUES(game_title),
+             action=COALESCE(VALUES(action), action),
              score=VALUES(score), qualified_reps=VALUES(qualified_reps), completed_reps=VALUES(completed_reps),
              under_reps=VALUES(under_reps), over_reps=VALUES(over_reps), relax_fail_reps=VALUES(relax_fail_reps),
              compliance_rate=VALUES(compliance_rate), duration_sec=VALUES(duration_sec),
              max_rms_mv=VALUES(max_rms_mv), avg_rms_mv=VALUES(avg_rms_mv), baseline_mv=VALUES(baseline_mv),
+             range_min_mv=COALESCE(VALUES(range_min_mv), range_min_mv),
+             range_max_mv=COALESCE(VALUES(range_max_mv), range_max_mv),
+             target_min_mv=COALESCE(VALUES(target_min_mv), target_min_mv),
+             danger_threshold_mv=COALESCE(VALUES(danger_threshold_mv), danger_threshold_mv),
              alert_count=VALUES(alert_count), source=VALUES(source), envelope_curve=VALUES(envelope_curve)`,
           [
             s.id,
@@ -474,6 +536,7 @@ async function persistStoreToMysql(store) {
             s.gameMode || 'cruise',
             s.gameTitle || '',
             s.foot || null,
+            s.action || 'plantar',
             s.posture || null,
             Number(s.score || 0),
             Number(s.qualifiedReps || 0),
@@ -489,6 +552,8 @@ async function persistStoreToMysql(store) {
             Number(s.baselineMv || 0),
             s.rangeMinMv !== undefined && s.rangeMinMv !== null ? Number(s.rangeMinMv) : null,
             s.rangeMaxMv !== undefined && s.rangeMaxMv !== null ? Number(s.rangeMaxMv) : null,
+            s.targetMinMv !== undefined && s.targetMinMv !== null ? Number(s.targetMinMv) : null,
+            s.dangerThresholdMv !== undefined && s.dangerThresholdMv !== null ? Number(s.dangerThresholdMv) : null,
             Number(s.alertCount || 0),
             (s.source || s.sourceMode) === 'simulator' ? 'simulator' : 'ble',
             JSON.stringify(Array.isArray(s.envelopeCurve) ? s.envelopeCurve : []),
@@ -528,7 +593,7 @@ async function persistStoreToMysql(store) {
               a.acknowledged ? 1 : 0,
               a.note || '',
               toMysqlDt(a.createdAt) || toMysqlDt(new Date().toISOString()),
-              toMysqlDt(a.ackAt),
+              toMysqlDt(a.ackedAt || a.ackAt),
             ]
           );
         }
@@ -541,18 +606,20 @@ async function persistStoreToMysql(store) {
       for (const [pid, rec] of Object.entries(store.ankleCheckins)) {
         const st = rec.settings || {};
         await conn.query(
-          `INSERT INTO ankle_user_settings (patient_id, foot, posture, hold_sec, personal_base_mv, range_min_mv, range_max_mv)
-           VALUES (?,?,?,?,?,?,?)
+          `INSERT INTO ankle_user_settings (patient_id, foot, action, posture, target_sets, hold_sec, personal_base_mv, range_min_mv, range_max_mv)
+           VALUES (?,?,?,?,?,?,?,?,?)
            ON DUPLICATE KEY UPDATE
-             foot=VALUES(foot), posture=VALUES(posture), hold_sec=VALUES(hold_sec),
+             foot=VALUES(foot), action=VALUES(action), posture=VALUES(posture), target_sets=VALUES(target_sets), hold_sec=VALUES(hold_sec),
              personal_base_mv=COALESCE(VALUES(personal_base_mv), personal_base_mv),
              range_min_mv=COALESCE(VALUES(range_min_mv), range_min_mv),
              range_max_mv=COALESCE(VALUES(range_max_mv), range_max_mv)`,
           [
             pid,
             st.foot === 'right' ? 'right' : 'left',
+            ['plantar', 'dorsi', 'both'].includes(st.action) ? st.action : 'plantar',
             st.posture === 'standing' ? 'standing' : 'lying',
-            Number(st.holdSec || 4),
+            Number(st.targetSets || 20),
+            Number(st.holdSec || 6),
             st.personalBaseMv ? Number(st.personalBaseMv) : null,
             st.rangeMinMv ? Number(st.rangeMinMv) : null,
             st.rangeMaxMv ? Number(st.rangeMaxMv) : null,
@@ -567,12 +634,12 @@ async function persistStoreToMysql(store) {
             const status = sets >= target ? 'done' : (sets > 0 ? 'partial' : 'none');
             await conn.query(
               `INSERT INTO ankle_checkins (
-                 patient_id, checkin_date, slot_key, foot, posture, mode,
+                 patient_id, checkin_date, slot_key, foot, action, posture, mode,
                  sets_completed, qualified_reps, target_sets, avg_rms_mv, baseline_mv,
                  range_min_mv, range_max_mv, compliance_rate, status
-               ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON DUPLICATE KEY UPDATE
-                 foot=VALUES(foot), posture=VALUES(posture), mode=VALUES(mode),
+                 foot=VALUES(foot), action=VALUES(action), posture=VALUES(posture), mode=VALUES(mode),
                  sets_completed=VALUES(sets_completed), qualified_reps=VALUES(qualified_reps),
                  target_sets=VALUES(target_sets), avg_rms_mv=VALUES(avg_rms_mv),
                  baseline_mv=VALUES(baseline_mv), range_min_mv=VALUES(range_min_mv),
@@ -583,6 +650,7 @@ async function persistStoreToMysql(store) {
                 dk,
                 slotKey,
                 sr.foot === 'right' ? 'right' : 'left',
+                ['plantar', 'dorsi', 'both'].includes(sr.action) ? sr.action : 'plantar',
                 sr.posture === 'standing' ? 'standing' : 'lying',
                 sr.mode === 'beat' ? 'beat' : 'keep',
                 sets,
@@ -624,6 +692,33 @@ async function persistStoreToMysql(store) {
       }
     }
 
+    // 8. dictionaries
+    if (store.dictionaries && typeof store.dictionaries === 'object') {
+      const dMuscles = Array.isArray(store.dictionaries.muscles) ? store.dictionaries.muscles : [];
+      const dStages = Array.isArray(store.dictionaries.stages) ? store.dictionaries.stages : [];
+      if (dMuscles.length || dStages.length) {
+        await conn.query('DELETE FROM dictionaries');
+        const nowDt = toMysqlDt(new Date().toISOString());
+        for (let i = 0; i < dMuscles.length; i++) {
+          const lbl = String(dMuscles[i] || '').trim().slice(0, 120);
+          if (!lbl) continue;
+          await conn.query(
+            'INSERT INTO dictionaries (category, label, sort_order, enabled, updated_at) VALUES (?, ?, ?, 1, ?)',
+            ['muscle', lbl, i + 1, nowDt]
+          );
+        }
+        for (let i = 0; i < dStages.length; i++) {
+          const stObj = dStages[i];
+          if (!stObj) continue;
+          const lbl = typeof stObj === 'object' ? JSON.stringify(stObj).slice(0, 500) : String(stObj).slice(0, 120);
+          await conn.query(
+            'INSERT INTO dictionaries (category, label, sort_order, enabled, updated_at) VALUES (?, ?, ?, 1, ?)',
+            ['stage', lbl, i + 1, nowDt]
+          );
+        }
+      }
+    }
+
     await conn.commit();
   } catch (err) {
     try { await conn.rollback(); } catch (e) {}
@@ -641,6 +736,7 @@ async function init(seedStore) {
   try {
     pool = mysql.createPool(DB_CONFIG);
     await pool.query('SELECT 1');
+    await ensureSchemaColumns();
     enabled = true;
 
     const loaded = await loadStoreFromMysql();

@@ -2712,13 +2712,15 @@
     $('redlineModal').classList.remove('show');
     playSfx('star');
     updateSummaryLine();
-    try {
-      await fetch(`/api/config?patientId=${encodeURIComponent(state.patientId || 'default')}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientId: state.patientId || 'default', ...state.config }),
-      });
-    } catch (e) {}
+    if (state.patientId && state.patientId !== 'default') {
+      try {
+        await fetch(`/api/config?patientId=${encodeURIComponent(state.patientId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ patientId: state.patientId, ...state.config }),
+        });
+      } catch (e) {}
+    }
   }
   if ($('h5RlMeter')) $('h5RlMeter').addEventListener('click', openRedlineModal);
   if ($('cfgSummary')) $('cfgSummary').addEventListener('click', openRedlineModal);

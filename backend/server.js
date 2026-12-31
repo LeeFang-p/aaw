@@ -198,7 +198,8 @@ const DEFAULT_CONFIG = {
   redlineEnabled: true,
   lowerBoundPct: 70,
   upperBoundPct: 130,
-  calibrationReps: 5,
+  calibrationReps: 3,
+  defaultAction: 'plantar',
   targetReps: 20,
   holdSec: 5,
   relaxSec: 4,
@@ -481,11 +482,26 @@ function readJsonBody(req) {
 
 function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
   const num = (v, fb) => Number(v !== undefined ? v : fb);
-  const targetMinMv = num(input.targetMinMv, existing.targetMinMv || 70);
+  const dangerThresholdMv = num(input.dangerThresholdMv, existing.dangerThresholdMv || 260);
+  if (!Number.isFinite(dangerThresholdMv) || dangerThresholdMv < 80) {
+    throw new Error('红色安全上限 (dangerThresholdMv) 必须 >= 80 mV');
+  }
+  let targetMinMv = num(input.targetMinMv, existing.targetMinMv || 30);
+  if (!Number.isFinite(targetMinMv) || targetMinMv < 5) {
+    throw new Error('有效激活下限 (targetMinMv) 必须 >= 5 mV');
+  }
+  if (targetMinMv >= dangerThresholdMv - 20) {
+    targetMinMv = Math.max(5, Math.round(dangerThresholdMv * 0.35));
+  }
   const releaseThresholdMv = num(input.releaseThresholdMv, existing.releaseThresholdMv || Math.round(targetMinMv * 0.65));
-  const warningThresholdMv = num(input.warningThresholdMv, existing.warningThresholdMv);
-  const dangerThresholdMv = num(input.dangerThresholdMv, existing.dangerThresholdMv);
-  const maxDisplayMv = num(input.maxDisplayMv, existing.maxDisplayMv);
+  let warningThresholdMv = num(input.warningThresholdMv, existing.warningThresholdMv || Math.round(dangerThresholdMv * 0.75));
+  if (!Number.isFinite(warningThresholdMv) || warningThresholdMv <= targetMinMv || warningThresholdMv >= dangerThresholdMv) {
+    warningThresholdMv = Math.max(targetMinMv + 10, Math.min(dangerThresholdMv - 10, Math.round(dangerThresholdMv * 0.75)));
+  }
+  let maxDisplayMv = num(input.maxDisplayMv, existing.maxDisplayMv || Math.round(dangerThresholdMv * 1.25));
+  if (!Number.isFinite(maxDisplayMv) || maxDisplayMv < dangerThresholdMv) {
+    maxDisplayMv = Math.max(Math.round(dangerThresholdMv * 1.25), dangerThresholdMv + 40);
+  }
   const workSec = num(input.workSec, existing.workSec || 5);
   const restSec = num(input.restSec, existing.restSec || 5);
   const sessionGoalSec = num(input.sessionGoalSec, existing.sessionGoalSec || 120);
@@ -494,18 +510,6 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
   const difficultyMaxScale = num(input.difficultyMaxScale, existing.difficultyMaxScale || 1.6);
   const difficultyRampSec = num(input.difficultyRampSec, existing.difficultyRampSec || 90);
 
-  if (!Number.isFinite(targetMinMv) || targetMinMv < 5) {
-    throw new Error('有效激活下限 (targetMinMv) 必须 >= 5 mV');
-  }
-  if (!Number.isFinite(warningThresholdMv) || warningThresholdMv <= targetMinMv) {
-    throw new Error('黄色预警阈值必须大于有效激活下限');
-  }
-  if (!Number.isFinite(dangerThresholdMv) || dangerThresholdMv <= warningThresholdMv) {
-    throw new Error('红色安全上限必须大于黄色预警阈值');
-  }
-  if (!Number.isFinite(maxDisplayMv) || maxDisplayMv < dangerThresholdMv) {
-    throw new Error('画布满量程必须 >= 红色安全上限');
-  }
   if (!Number.isFinite(sustainDurationMs) || sustainDurationMs < 0 || sustainDurationMs > 10000) {
     throw new Error('防抖时长需在 0–10000 ms 之间');
   }
@@ -612,7 +616,10 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
     redlineEnabled: input.redlineEnabled !== undefined ? Boolean(input.redlineEnabled) : (existing.redlineEnabled !== false),
     lowerBoundPct: clampNum(input.lowerBoundPct, existing.lowerBoundPct !== undefined ? existing.lowerBoundPct : 70, 40, 95),
     upperBoundPct: clampNum(input.upperBoundPct, existing.upperBoundPct !== undefined ? existing.upperBoundPct : 130, 105, 200),
-    calibrationReps: clampNum(input.calibrationReps, existing.calibrationReps !== undefined ? existing.calibrationReps : 5, 3, 10),
+    calibrationReps: clampNum(input.calibrationReps, existing.calibrationReps !== undefined ? existing.calibrationReps : 3, 2, 5),
+    defaultAction: ['plantar', 'dorsi', 'both'].includes(input.defaultAction)
+      ? input.defaultAction
+      : (['plantar', 'dorsi', 'both'].includes(existing.defaultAction) ? existing.defaultAction : 'plantar'),
     targetReps: clampNum(input.targetReps, existing.targetReps !== undefined ? existing.targetReps : 20, 5, 50),
     holdSec: clampNum(input.holdSec, existing.holdSec !== undefined ? existing.holdSec : 5, 3, 8),
     relaxSec: clampNum(input.relaxSec, existing.relaxSec !== undefined ? existing.relaxSec : 4, 3, 8),
@@ -977,24 +984,38 @@ const server = http.createServer(async (req, res) => {
       Number(s.maxRmsMv || 0) > 0 &&
       Number(s.maxRmsMv || 0) < VALID_MAX_RMS_MV;
 
-    // Overview KPIs for Admin Dashboard (filters out invalid/air-noise empty sessions)
+    const toCnDateStr = (isoOrMs) => {
+      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs || '');
+      if (!Number.isFinite(ms)) return '';
+      return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    };
+    const allocatePatientId = (store) => {
+      let idx = (store.patients || []).length + 1;
+      let nextId = `P${String(idx).padStart(3, '0')}`;
+      while ((store.patients || []).some((p) => p.id === nextId)) {
+        idx += 1;
+        nextId = `P${String(idx).padStart(3, '0')}`;
+      }
+      return nextId;
+    };
+
+    // Overview KPIs for Admin Dashboard (filters out invalid/air-noise empty sessions, aligned to UTC+8 Beijing date)
     if (pathname === '/api/overview' && req.method === 'GET') {
       const store = readStore();
       const validSessions = store.sessions.filter(isValidSession);
-      const todayPrefix = new Date().toISOString().slice(0, 10);
-      const todaySessions = validSessions.filter((s) => (s.createdAt || '').startsWith(todayPrefix)).length;
+      const todayPrefix = toCnDateStr(Date.now());
+      const todaySessions = validSessions.filter((s) => toCnDateStr(s.createdAt) === todayPrefix).length;
       const avgCompliance = validSessions.length
         ? Math.round(validSessions.reduce((sum, s) => sum + Number(s.complianceRate || 0), 0) / validSessions.length)
         : 0;
       const unackAlerts = store.alerts.filter((a) => !a.acknowledged).length;
 
-      // 7-day trend
+      // 7-day trend (UTC+8 Beijing date)
       const dailyTrend = [];
       for (let d = 6; d >= 0; d--) {
-        const dt = new Date(Date.now() - d * 86400000);
-        const key = dt.toISOString().slice(0, 10);
-        const daySessions = store.sessions.filter((s) => (s.createdAt || '').startsWith(key));
-        const dayAlerts = store.alerts.filter((a) => (a.createdAt || '').startsWith(key));
+        const key = toCnDateStr(Date.now() - d * 86400000);
+        const daySessions = validSessions.filter((s) => toCnDateStr(s.createdAt) === key);
+        const dayAlerts = store.alerts.filter((a) => toCnDateStr(a.createdAt) === key);
         dailyTrend.push({
           date: key.slice(5),
           sessions: daySessions.length,
@@ -1087,7 +1108,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/patients' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const store = readStore();
-      const id = String(body.id || `P${String(store.patients.length + 1).padStart(3, '0')}`).trim().toUpperCase();
+      const id = String(body.id || allocatePatientId(store)).trim().toUpperCase();
       if (!body.name || !String(body.name).trim()) throw new Error('请填写患者姓名或昵称');
       if (store.patients.some((p) => p.id === id)) throw new Error(`患者编号 ${id} 已存在`);
 
@@ -1154,12 +1175,7 @@ const server = http.createServer(async (req, res) => {
       let isNew = false;
       if (!patient) {
         isNew = true;
-        let idx = store.patients.length + 1;
-        let newId = `P${String(idx).padStart(3, '0')}`;
-        while (store.patients.some((p) => p.id === newId)) {
-          idx += 1;
-          newId = `P${String(idx).padStart(3, '0')}`;
-        }
+        const newId = allocatePatientId(store);
         const preset = PRESETS.mid_endurance;
         const tail = openid.slice(-4).toUpperCase();
         patient = {
@@ -1169,7 +1185,7 @@ const server = http.createServer(async (req, res) => {
           nickName: `微信用户_${tail}`,
           avatarUrl: '',
           wxOpenId: openid,
-          muscle: '小腿三头肌',
+          muscle: '足踝肌群 (小腿前侧)',
           stage: preset.stage,
           presetId: preset.id,
           createdAt: new Date().toISOString(),
@@ -1225,9 +1241,13 @@ const server = http.createServer(async (req, res) => {
         if (body.ward !== undefined) existing.ward = String(body.ward || '').trim().slice(0, 40);
         existing.nickName = String(body.nickName || existing.nickName || '').slice(0, 30);
         existing.avatarUrl = String(body.avatarUrl || existing.avatarUrl || '').slice(0, 500);
-        existing.muscle = String(body.muscle || existing.muscle || '目标康复肌群').slice(0, 40);
-        existing.stage = String(body.stage || preset.stage).slice(0, 40);
-        existing.presetId = preset.id;
+        existing.muscle = String(body.muscle || existing.muscle || '足踝肌群 (小腿前侧)').slice(0, 40);
+        if (body.stage && !existing.stage) {
+          existing.stage = String(body.stage).slice(0, 40);
+        }
+        if (body.presetId && PRESETS[body.presetId] && !existing.presetId) {
+          existing.presetId = PRESETS[body.presetId].id;
+        }
         existing.updatedAt = new Date().toISOString();
         if (!store.configs[existing.id]) {
           store.configs[existing.id] = sanitizeConfig(
@@ -1239,8 +1259,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, patient: existing, config: store.configs[existing.id] });
       }
 
-      const nextNum = store.patients.length + 1;
-      const newId = `P${String(nextNum).padStart(3, '0')}`;
+      const newId = allocatePatientId(store);
       const patient = {
         id: newId,
         name: displayName,
@@ -1362,6 +1381,7 @@ const server = http.createServer(async (req, res) => {
       if (!item) return sendJson(res, 404, { ok: false, error: 'Alert not found' });
       item.acknowledged = true;
       item.ackedAt = new Date().toISOString();
+      item.ackAt = item.ackedAt;
       writeStore(store);
       return sendJson(res, 200, { ok: true, alert: item });
     }
@@ -1475,21 +1495,35 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/sessions/export.csv' && req.method === 'GET') {
       const store = readStore();
+      const csvCell = (v) => {
+        const s = String(v ?? '');
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
       const header = '时间,患者编号,患者姓名,训练模式,得分,达标率(%),时长(s),平均RMS(mV),峰值RMS(mV),安全红线(mV),告警次数,数据来源';
+      const ACT_NAMES = { plantar: '脚尖下压', dorsi: '向上勾脚', both: '上下往复' };
+      const fmtModeCell = (s) => {
+        const base = GAME_NAMES[s.gameMode] || '足踝训练';
+        if (s.gameMode === 'ankle_keep' || s.gameMode === 'ankle_beat') {
+          const footTxt = s.foot === 'right' ? '右脚' : (s.foot === 'left' ? '左脚' : '');
+          const actTxt = ACT_NAMES[s.action || 'plantar'] || '脚尖下压';
+          return footTxt ? `${base}（${footTxt}·${actTxt}）` : `${base}（${actTxt}）`;
+        }
+        return base;
+      };
       const rows = store.sessions.map((s) =>
         [
-          s.createdAt,
-          s.patientId || 'default',
-          s.patientName || '',
-          GAME_NAMES[s.gameMode] || '足踝训练',
-          s.score,
+          csvCell(s.createdAt),
+          csvCell(s.patientId || 'default'),
+          csvCell(s.patientName || ''),
+          csvCell(fmtModeCell(s)),
+          s.score ?? 0,
           s.complianceRate ?? 0,
-          s.durationSec,
-          s.avgRmsMv,
-          s.maxRmsMv,
-          s.dangerThresholdMv,
-          s.alertCount,
-          s.source,
+          s.durationSec ?? 0,
+          s.avgRmsMv ?? 0,
+          s.maxRmsMv ?? 0,
+          s.dangerThresholdMv ?? 260,
+          s.alertCount ?? 0,
+          csvCell(s.source || 'ble'),
         ].join(',')
       );
       setCorsHeaders(res);
@@ -1553,6 +1587,7 @@ const server = http.createServer(async (req, res) => {
           : 'cruise',
         gameTitle: String(body.gameTitle || GAME_NAMES[body.gameMode] || ''),
         foot: body.foot === 'right' ? 'right' : (body.foot === 'left' ? 'left' : undefined),
+        action: ['plantar', 'dorsi', 'both'].includes(body.action) ? body.action : undefined,
         posture: body.posture === 'standing' ? 'standing' : (body.posture === 'lying' ? 'lying' : undefined),
         score: Number(body.score || 0),
         qualifiedReps: Number(body.qualifiedReps || 0),
@@ -1758,6 +1793,7 @@ const server = http.createServer(async (req, res) => {
       const map = (store.ankleCheckins && store.ankleCheckins[pid]) || {};
       const settings = {
         foot: map.settings && map.settings.foot === 'right' ? 'right' : 'left',
+        action: map.settings && ['plantar', 'dorsi', 'both'].includes(map.settings.action) ? map.settings.action : 'plantar',
         targetSets: Math.max(5, Math.min(50, Number((map.settings && map.settings.targetSets) || 20))),
         holdSec: Math.max(3, Math.min(8, Number((map.settings && map.settings.holdSec) || 6))),
         includeCircle: map.settings ? map.settings.includeCircle !== false : true,
@@ -1787,6 +1823,7 @@ const server = http.createServer(async (req, res) => {
             targetSets: target,
             status,
             foot: sr.foot || settings.foot,
+            action: sr.action || settings.action || 'plantar',
             mode: sr.mode || '',
             complianceRate: Number(sr.complianceRate || 0),
             updatedAt: sr.updatedAt || '',
@@ -1836,6 +1873,7 @@ const server = http.createServer(async (req, res) => {
       if (!userRec.settings || typeof userRec.settings !== 'object') userRec.settings = {};
 
       if (body.foot === 'left' || body.foot === 'right') userRec.settings.foot = body.foot;
+      if (['plantar', 'dorsi', 'both'].includes(body.action)) userRec.settings.action = body.action;
       if (body.posture === 'lying' || body.posture === 'standing') userRec.settings.posture = body.posture;
       if (body.targetSets) userRec.settings.targetSets = Math.max(5, Math.min(50, Number(body.targetSets)));
       if (body.holdSec) userRec.settings.holdSec = Math.max(3, Math.min(8, Number(body.holdSec)));
@@ -1860,11 +1898,15 @@ const server = http.createServer(async (req, res) => {
         if (!userRec.days[todayKey]) userRec.days[todayKey] = {};
         const prev = userRec.days[todayKey][slotKey] || { sets: 0, qualifiedReps: 0 };
         const totalSets = Number(prev.sets || 0) + setsAdded;
+        const slotAction = ['plantar', 'dorsi', 'both'].includes(body.action)
+          ? body.action
+          : (userRec.settings.action || 'plantar');
         userRec.days[todayKey][slotKey] = {
           sets: totalSets,
           qualifiedReps: Number(prev.qualifiedReps || 0) + qualifiedReps,
           targetSets: targetReps,
           foot: userRec.settings.foot || 'left',
+          action: slotAction,
           posture: body.posture === 'standing' ? 'standing' : 'lying',
           mode: body.mode === 'keep' ? 'keep' : 'beat',
           avgRmsMv: Number(body.avgRmsMv || 0),
@@ -1879,6 +1921,7 @@ const server = http.createServer(async (req, res) => {
         const dur = Math.max(0, Number(body.durationSec || 0));
         if (dur >= 5) {
           const footTxt = (userRec.settings.foot || 'left') === 'right' ? '右脚' : '左脚';
+          const actTxt = slotAction === 'dorsi' ? '勾脚' : (slotAction === 'both' ? '往复' : '下压');
           const modeTxt = body.mode === 'keep' ? 'Keep跟练' : '节奏律动';
           const pRec = store.patients.find((p) => p.id === pid);
           const cleanCurve = Array.isArray(body.envelopeCurve)
@@ -1888,6 +1931,11 @@ const server = http.createServer(async (req, res) => {
               })
             : [];
           const normalizedSource = (body.source || body.sourceMode) === 'simulator' ? 'simulator' : 'ble';
+          const pCfg = (store.configs && (store.configs[pid] || store.configs.default)) || DEFAULT_CONFIG;
+          const dangerThresholdMv = Math.max(120, Number(body.dangerThresholdMv || pCfg.dangerThresholdMv || 260));
+          const realScore = Number(body.score) > 0
+            ? Math.round(Number(body.score))
+            : Math.round(qualifiedReps * 10 + calcRate);
           store.sessions.unshift({
             id: `ank_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             patientId: pid,
@@ -1895,10 +1943,11 @@ const server = http.createServer(async (req, res) => {
             ward: String(body.ward || (pRec && pRec.ward) || '').slice(0, 40),
             deviceId: String(body.deviceId || (normalizedSource === 'ble' ? 'AAW-CORE' : 'SIMULATOR')),
             gameMode: body.mode === 'keep' ? 'ankle_keep' : 'ankle_beat',
-            gameTitle: `足踝训练 · ${modeTxt}（${footTxt}）`,
+            gameTitle: `足踝训练 · ${modeTxt}（${footTxt}·${actTxt}）`,
             foot: userRec.settings.foot || 'left',
+            action: slotAction,
             posture: body.posture === 'standing' ? 'standing' : 'lying',
-            score: Math.round(qualifiedReps * 10 + calcRate),
+            score: realScore,
             durationSec: Math.round(dur),
             targetReps,
             completedReps: setsAdded,
@@ -1907,8 +1956,10 @@ const server = http.createServer(async (req, res) => {
             overReps,
             relaxFailReps,
             baselineMv: Number(body.baselineMv || 0),
+            targetMinMv: Number(body.rangeMinMv || 0),
             rangeMinMv: Number(body.rangeMinMv || 0),
             rangeMaxMv: Number(body.rangeMaxMv || 0),
+            dangerThresholdMv,
             complianceRate: calcRate,
             avgRmsMv: Number(body.avgRmsMv || 0),
             maxRmsMv: Number(body.maxRmsMv || body.avgRmsMv || 0),
@@ -2007,11 +2058,20 @@ const server = http.createServer(async (req, res) => {
         ? 0
         : ((curSessions._lateAvg !== undefined ? curSessions._lateAvg : avgCompliance) - prevAvgCompliance);
 
-      // Baseline / muscle recruitment trend
+      // Baseline / muscle recruitment trend (compare within the SAME action group so plantar & dorsi baselines never skew delta!)
       const withBase = allPSessions.filter((s) => Number(s.baselineMv || s.avgRmsMv || 0) > 0);
-      const latestBaselineMv = withBase.length ? Math.round(Number(withBase[0].baselineMv || withBase[0].avgRmsMv) * 10) / 10 : 0;
-      const firstBaselineMv = withBase.length ? Math.round(Number(withBase[withBase.length - 1].baselineMv || withBase[withBase.length - 1].avgRmsMv) * 10) / 10 : 0;
-      const baselineDelta = withBase.length >= 2 ? Math.round((latestBaselineMv - firstBaselineMv) * 10) / 10 : 0;
+      const actGroupOf = (s) => ((s && (s.action === 'dorsi' || s.action === 'both')) ? 'dorsi' : 'plantar');
+      const plantarBases = withBase.filter((s) => actGroupOf(s) === 'plantar');
+      const dorsiBases = withBase.filter((s) => actGroupOf(s) === 'dorsi');
+      const actionBaselines = {
+        plantar: plantarBases.length ? Math.round(Number(plantarBases[0].baselineMv || plantarBases[0].avgRmsMv) * 10) / 10 : 0,
+        dorsi: dorsiBases.length ? Math.round(Number(dorsiBases[0].baselineMv || dorsiBases[0].avgRmsMv) * 10) / 10 : 0,
+      };
+      const primaryGroup = withBase.length ? actGroupOf(withBase[0]) : 'plantar';
+      const sameGroupBases = primaryGroup === 'dorsi' ? dorsiBases : plantarBases;
+      const latestBaselineMv = sameGroupBases.length ? Math.round(Number(sameGroupBases[0].baselineMv || sameGroupBases[0].avgRmsMv) * 10) / 10 : 0;
+      const firstBaselineMv = sameGroupBases.length ? Math.round(Number(sameGroupBases[sameGroupBases.length - 1].baselineMv || sameGroupBases[sameGroupBases.length - 1].avgRmsMv) * 10) / 10 : 0;
+      const baselineDelta = sameGroupBases.length >= 2 ? Math.round((latestBaselineMv - firstBaselineMv) * 10) / 10 : 0;
 
       // Ankle configurable-slot checkins in window (compatible with historical slot keys after config changes)
       const activeSlots = getConfiguredSlots(store, patient.id);
@@ -2120,6 +2180,7 @@ const server = http.createServer(async (req, res) => {
         latestBaselineMv,
         firstBaselineMv,
         baselineDelta,
+        actionBaselines,
         checkinDoneSlots,
         checkinExpectedSlots,
         checkinRate,
@@ -2182,6 +2243,9 @@ const server = http.createServer(async (req, res) => {
         .filter((s) => s.patientId === pid && isValidSession(s) && matchSrc(s))
         .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
 
+      const actGroupOf = (s) => ((s && (s.action === 'dorsi' || s.action === 'both')) ? 'dorsi' : 'plantar');
+      const primaryActGroup = allSessions.length ? actGroupOf(allSessions[0]) : 'plantar';
+
       const dailySeries = [];
       for (let d = days - 1; d >= 0; d--) {
         const dk = getCnDateKey(-d);
@@ -2197,7 +2261,9 @@ const server = http.createServer(async (req, res) => {
         const avgComp = ds.length
           ? Math.round(ds.reduce((acc, s) => acc + Number(s.complianceRate || 0), 0) / ds.length)
           : null;
-        const rmsVals = ds.map((s) => Number(s.baselineMv || s.avgRmsMv || 0)).filter((v) => v > 0);
+        const sameGroupDs = ds.filter((s) => actGroupOf(s) === primaryActGroup);
+        const basePool = sameGroupDs.length ? sameGroupDs : ds;
+        const rmsVals = basePool.map((s) => Number(s.baselineMv || s.avgRmsMv || 0)).filter((v) => v > 0);
         const avgBase = rmsVals.length
           ? Math.round((rmsVals.reduce((a, b) => a + b, 0) / rmsVals.length) * 10) / 10
           : null;
@@ -2212,9 +2278,16 @@ const server = http.createServer(async (req, res) => {
       }
 
       const withCurve = allSessions.filter((s) => Array.isArray(s.envelopeCurve) && s.envelopeCurve.length >= 4);
+      const latestCurveSes = withCurve[0] || null;
+      const sameActCurves = latestCurveSes
+        ? withCurve.filter((s) => actGroupOf(s) === actGroupOf(latestCurveSes))
+        : [];
+      const firstCurveSes = sameActCurves.length >= 2
+        ? sameActCurves[sameActCurves.length - 1]
+        : (withCurve.length >= 2 ? withCurve[withCurve.length - 1] : null);
       const curveCompare = {
-        latest: withCurve.length ? { id: withCurve[0].id, createdAt: withCurve[0].createdAt, complianceRate: withCurve[0].complianceRate, curve: withCurve[0].envelopeCurve } : null,
-        first: withCurve.length >= 2 ? { id: withCurve[withCurve.length - 1].id, createdAt: withCurve[withCurve.length - 1].createdAt, complianceRate: withCurve[withCurve.length - 1].complianceRate, curve: withCurve[withCurve.length - 1].envelopeCurve } : null,
+        latest: latestCurveSes ? { id: latestCurveSes.id, action: latestCurveSes.action || 'plantar', createdAt: latestCurveSes.createdAt, complianceRate: latestCurveSes.complianceRate, curve: latestCurveSes.envelopeCurve } : null,
+        first: firstCurveSes ? { id: firstCurveSes.id, action: firstCurveSes.action || 'plantar', createdAt: firstCurveSes.createdAt, complianceRate: firstCurveSes.complianceRate, curve: firstCurveSes.envelopeCurve } : null,
       };
 
       return sendJson(res, 200, {

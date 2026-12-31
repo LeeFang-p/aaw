@@ -18,6 +18,7 @@ Page({
     hudTopPx: 54,
     navTopPx: 30,
     menuHeightPx: 32,
+    navRightPx: 106,
     connected: false,
     autoReconnecting: false,
     mode: 'idle',
@@ -76,7 +77,7 @@ Page({
     qpWxCode: '',
     qpAvatarUrl: '',
     qpNickName: '',
-    qpMuscles: ['股四头肌 (大腿前侧)', '前臂屈腕肌群', '手部抓握肌群'],
+    qpMuscles: ['足踝肌群 (小腿前侧)', '股四头肌 (大腿前侧)', '前臂屈腕肌群', '手部抓握肌群'],
     qpMuscleIdx: 0,
     qpStages: [
       { id: 'early_wakeup', short: '轻柔适应', stage: '轻柔适应', presetId: 'early_wakeup' },
@@ -95,6 +96,7 @@ Page({
     ankleLobbyMode: 'hub',
     ankleFrontCard: 'keep',
     ankleFoot: 'left',
+    ankleAction: 'plantar', // 'plantar' 脚尖下压 | 'dorsi' 向上勾脚 | 'both' 上下往复
     ankleCurSlot: 'morning',
     ankleDoneCount: 0,
     ankleTotalSlots: 4,
@@ -105,14 +107,15 @@ Page({
     ankleHoldSec: 6,
     ankleVoiceOn: true,
     ankleBeatReps: 20,
-    ankleBgmId: 'edm',
+    ankleBeatSpeed: 0.8,
+    ankleBgmId: 'calm',
     ankleBeatSongs: [
-      { id: 'edm', name: '动感电音 · EDM', bpm: '141 BPM', stars: '★★★★☆', diff: '经典电音', desc: '免版税电音节拍 · 单脚踩点震动打击', icon: '♪', grad: 'linear-gradient(135deg, #22d3ee, #6366f1)' },
-      { id: 'arcade', name: '疾风音游 · Arcade', bpm: '141 BPM', stars: '★★★★★', diff: '高能街机', desc: '免版税街机燃曲 · 霓虹粉紫主题', icon: '⚡', grad: 'linear-gradient(135deg, #ec4899, #8b5cf6)' },
-      { id: 'city', name: '都市合成 · City Synth', bpm: '144 BPM', stars: '★★★☆☆', diff: '轻快律动', desc: '免版税合成器律动 · 赛博青绿主题', icon: '✦', grad: 'linear-gradient(135deg, #06b6d4, #10b981)' },
-      { id: 'calm', name: '星海钢琴 · Celestial', bpm: '130 BPM', stars: '★★☆☆☆', diff: '入门舒缓', desc: '免版税星海旋律 · 极光蓝舒缓跟拍', icon: '☾', grad: 'linear-gradient(135deg, #6366f1, #38bdf8)' },
+      { id: 'calm', name: '星海钢琴 · 舒缓推荐', bpm: '舒缓节拍', stars: '★★☆☆☆', diff: '轻柔钢琴', cover: '/assets/images/rm/cover_calm.jpg', bestGrade: 'NEW', bestGradeClass: 'new', bestScoreText: '' },
+      { id: 'city', name: '都市晚风 · 轻柔律动', bpm: '温和节拍', stars: '★★★☆☆', diff: '舒缓合成', cover: '/assets/images/rm/cover_city.jpg', bestGrade: 'NEW', bestGradeClass: 'new', bestScoreText: '' },
+      { id: 'edm', name: '晴空微风 · 轻快节奏', bpm: '标准节拍', stars: '★★★☆☆', diff: '明快律动', cover: '/assets/images/rm/cover_edm.jpg', bestGrade: 'NEW', bestGradeClass: 'new', bestScoreText: '' },
+      { id: 'arcade', name: '晨曦跃动 · 活力节拍', bpm: '轻快节拍', stars: '★★★★☆', diff: '活力进阶', cover: '/assets/images/rm/cover_arcade.jpg', bestGrade: 'NEW', bestGradeClass: 'new', bestScoreText: '' },
     ],
-    ankleActiveSong: { id: 'edm', name: '动感电音 · EDM', bpm: '141 BPM', stars: '★★★★☆', diff: '经典电音', desc: '免版税电音节拍 · 单脚踩点震动打击', icon: '♪', grad: 'linear-gradient(135deg, #22d3ee, #6366f1)' },
+    ankleActiveSong: { id: 'calm', name: '星海钢琴 · 舒缓推荐', bpm: '舒缓节拍', stars: '★★☆☆☆', diff: '轻柔钢琴', cover: '/assets/images/rm/cover_calm.jpg', bestGrade: 'NEW', bestGradeClass: 'new', bestScoreText: '' },
     bgmMuted: false,
     showHomePrefs: false,
     showUserGuide: false,
@@ -141,13 +144,14 @@ Page({
 
   onLoad() {
     try {
-      const sys = wx.getSystemInfoSync();
+      const sys = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
       const menu = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
       const navTopPx = menu && menu.top ? menu.top : (sys.statusBarHeight || 24) + 6;
       const menuHeightPx = menu && menu.height ? menu.height : 32;
       const menuWidthPx = menu && menu.width ? menu.width : 87;
+      const navRightPx = menu && menu.left ? Math.max(102, (sys.windowWidth || 375) - menu.left + 10) : (menuWidthPx + 18);
       const hudTopPx = menu && menu.bottom ? menu.bottom + 8 : (sys.statusBarHeight || 24) + 44;
-      this.setData({ statusBarHeight: sys.statusBarHeight || 24, hudTopPx, navTopPx, menuHeightPx, menuWidthPx });
+      this.setData({ statusBarHeight: sys.statusBarHeight || 24, hudTopPx, navTopPx, menuHeightPx, menuWidthPx, navRightPx });
     } catch (e) {}
 
     const tips = [
@@ -360,9 +364,10 @@ Page({
     this._pageHidden = false;
     this._navigating = false;
     if (this.data.ankleLobbyMode === 'beat' && !sound.isMuted()) {
-      sound.startBgm(this.data.ankleBgmId || 'edm');
+      sound.startBgm(this.data.ankleBgmId || 'calm');
     }
     this._loadAnkleSummary();
+    this._loadRmRecords();
     const profile = api.getLocalProfile();
     const previous = this.data.profile;
     const changed = (previous && previous.id) !== (profile && profile.id) ||
@@ -387,21 +392,16 @@ Page({
       profile,
       patientId: (profile && profile.id) || api.getPatientId(),
     });
-    // 启动/回到首页时：若当前未连且非手动断开，后台全自动配对（优先直连上次设备，否则静默扫描发现即自动连）
-    if (!bleManager.connected && !bleManager._manualDisconnect) {
+    // 仅在用户曾配对过传感器时才后台静默重连，避免新用户/审核员首次打开首页即弹出蓝牙权限框
+    if (savedDevice && !bleManager.connected && !bleManager._manualDisconnect) {
       bleManager.autoPairNearby();
     }
     this.onSyncConfig(true);
     this._loadTotalScore();
-    const entering = this._lastVisit !== bleManager.visit;
     this._lastVisit = bleManager.visit;
 
-    // 首次进入无患者档案时，自动弹出微信一键建档引导弹窗（合规、可跳过）
-    const app = getApp();
-    const skipped = app && app.globalData && app.globalData.skippedProfilePrompt;
-    if (!profile && !skipped && !this.data.showQuickProfile) {
-      this._openQuickProfilePrompt();
-    }
+    // 微信审核合规（5.12 账号登录规范）：进入首页严禁自动弹出登录/头像/昵称/手机号授权弹窗，
+    // 必须让用户先自由浏览并完整体验跟练、音游、打卡等服务后，再由用户主动点击「登录」自行选择授权。
     if (this._resumeScan) {
       this._resumeScan = false;
       if (this.data.showBleSheet && this.data.bleSheetTab === 'connect' && !this.data.scanning &&
@@ -410,11 +410,6 @@ Page({
   },
 
   async _openQuickProfilePrompt() {
-    wx.login({
-      success: (res) => {
-        if (res && res.code) this.setData({ qpWxCode: res.code });
-      },
-    });
     const dictRes = await api.fetchDictionaries();
     const patch = { showQuickProfile: true };
     if (dictRes && dictRes.ok && dictRes.muscles && dictRes.stages) {
@@ -424,9 +419,7 @@ Page({
       const defSt = dictRes.stages.find((s) => s.presetId === 'mid_endurance') || dictRes.stages[0];
       if (defSt) patch.qpStageId = defSt.id;
     }
-    setTimeout(() => {
-      if (!api.getLocalProfile()) this.setData(patch);
-    }, 320);
+    this.setData(patch);
   },
 
   onQuickChooseAvatar(e) {
@@ -461,11 +454,28 @@ Page({
     this.setData({ qpAgreed: !this.data.qpAgreed });
   },
 
+  onShowPrivacy() {
+    wx.showModal({
+      title: '用户隐私保护指引',
+      content: '1. 本程序仅在您主动授权并填写后，收集您的微信头像、昵称、训练部位与肌电运动统计数据，用于提供个性化的康复训练与负荷提醒。\n2. 个人发力基线保存在本机，可随档案一并清除。\n3. 蓝牙权限仅用于连接您身边的表面肌电传感器，不会扫描或上传无关设备信息。',
+      showCancel: false,
+      confirmText: '我知道了',
+    });
+  },
+
+  onShowDisclaimer() {
+    wx.showModal({
+      title: '使用安全须知',
+      content: '本小程序及配套表面肌电传感器仅用于日常居家康复训练与发力节奏辅助练习。训练过程中如感明显酸痛或不适，请立即停止并咨询康复医师。',
+      showCancel: false,
+      confirmText: '我已了解',
+    });
+  },
+
   onSkipQuickProfile() {
     const app = getApp();
     if (app && app.globalData) app.globalData.skippedProfilePrompt = true;
     this.setData({ showQuickProfile: false });
-    this.openPlacementCheck();
   },
 
   async onQuickSubmitProfile() {
@@ -482,9 +492,17 @@ Page({
     this._qpSubmitting = true;
     wx.showLoading({ title: '正在保存档案...' });
     try {
-      const muscle = this.data.qpMuscles[this.data.qpMuscleIdx] || '目标训练肌群';
+      const muscle = this.data.qpMuscles[this.data.qpMuscleIdx] || '足踝肌群 (小腿前侧)';
+      const curPid = String(this.data.patientId || api.getPatientId() || '');
+      const wxCode = await new Promise((resolve) => {
+        wx.login({
+          success: (r) => resolve((r && r.code) || ''),
+          fail: () => resolve(''),
+        });
+      });
       const res = await api.registerPatient({
-        wxCode: this.data.qpWxCode || '',
+        patientId: /^P\d+/i.test(curPid) ? curPid : undefined,
+        wxCode: wxCode || this.data.qpWxCode || '',
         avatarUrl: this.data.qpAvatarUrl || '',
         nickName: name,
         realName: name,
@@ -743,7 +761,12 @@ Page({
   },
 
   async onPullDownRefresh() {
-    await Promise.all([this.onSyncConfig(true), this._loadTotalScore()]);
+    await Promise.all([
+      this.onSyncConfig(true),
+      this._loadAnkleSummary(),
+      this._loadTotalScore(),
+    ]);
+    this._loadRmRecords();
     wx.stopPullDownRefresh();
     wx.showToast({ title: '训练数据已同步', icon: 'none' });
   },
@@ -928,13 +951,24 @@ Page({
 
   _applySyncedConfig(res) {
     if (!res || !res.config) return;
-    bleManager.setNotch50Hz(res.config.notch50Hz !== false);
-    if (bleManager.setBlockWhileCharging) bleManager.setBlockWhileCharging(Boolean(res.config.blockWhileCharging));
-    this.setData({
+    const c = res.config;
+    bleManager.setNotch50Hz(c.notch50Hz !== false);
+    if (bleManager.setBlockWhileCharging) bleManager.setBlockWhileCharging(Boolean(c.blockWhileCharging));
+    const patch = {
       patient: res.patient || null,
-      config: res.config,
+      config: c,
       configFromServer: Boolean(res.fromServer),
-    });
+    };
+    if (!this._userPickedReps && Number(c.targetReps) >= 5) {
+      patch.ankleBeatReps = Math.max(5, Math.min(50, Math.round(Number(c.targetReps))));
+    }
+    if (!this._userPickedHold && Number(c.holdSec) >= 3) {
+      patch.ankleHoldSec = Math.max(3, Math.min(8, Math.round(Number(c.holdSec))));
+    }
+    if (!this._userPickedAction && ['plantar', 'dorsi', 'both'].includes(c.defaultAction)) {
+      patch.ankleAction = c.defaultAction;
+    }
+    this.setData(patch);
   },
 
   async onSyncConfig(silent = true) {
@@ -1203,8 +1237,12 @@ Page({
       }));
       const totalSlots = Math.max(1, Number(res.today.totalSlots || slots.length || 4));
       const doneCount = Number(res.today.doneCount || 0);
+      const savedAct = res.settings && ['plantar', 'dorsi', 'both'].includes(res.settings.action)
+        ? res.settings.action
+        : '';
       this.setData({
         ankleFoot: (res.settings && res.settings.foot) || this.data.ankleFoot || 'left',
+        ankleAction: savedAct || this.data.ankleAction || (this.data.config && this.data.config.defaultAction) || 'plantar',
         ankleCurSlot: res.currentSlot || (slots[0] && slots[0].key) || 'morning',
         ankleTodaySlots: slots,
         ankleDoneCount: doneCount,
@@ -1222,7 +1260,7 @@ Page({
       this.setData({ ankleFrontCard: c });
     } else {
       this.setData({ ankleLobbyMode: c });
-      if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'edm');
+      if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'calm');
       else sound.stopBgm();
     }
   },
@@ -1230,7 +1268,7 @@ Page({
   enterDeckMode(e) {
     const c = e.currentTarget.dataset.card === 'beat' ? 'beat' : 'keep';
     this.setData({ ankleFrontCard: c, ankleLobbyMode: c });
-    if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'edm');
+    if (c === 'beat') sound.startBgm(this.data.ankleBgmId || 'calm');
     else sound.stopBgm();
   },
 
@@ -1243,12 +1281,29 @@ Page({
     this.setData({ ankleFrontCard: this.data.ankleFrontCard === 'keep' ? 'beat' : 'keep' });
   },
 
+  onDeckTouchStart(e) {
+    const t = e.touches && e.touches[0];
+    this._deckTouchX = t ? t.clientX : 0;
+    this._deckTouchY = t ? t.clientY : 0;
+  },
+
+  onDeckTouchEnd(e) {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t || !this._deckTouchX) return;
+    const dx = t.clientX - this._deckTouchX;
+    const dy = t.clientY - this._deckTouchY;
+    this._deckTouchX = 0;
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      this.setData({ ankleFrontCard: dx < 0 ? 'beat' : 'keep' });
+    }
+  },
+
   setAnkleLobbyMode(e) {
     const raw = e.currentTarget.dataset.mode;
     const m = ['hub', 'keep', 'beat', 'checkin'].includes(raw) ? raw : 'hub';
     this.setData({ ankleLobbyMode: m });
     if (m === 'beat') {
-      sound.startBgm(this.data.ankleBgmId || 'edm');
+      sound.startBgm(this.data.ankleBgmId || 'calm');
     } else {
       sound.stopBgm();
     }
@@ -1267,11 +1322,31 @@ Page({
     api.saveAnkleCheckin({ foot: f, setsCompleted: 0 });
   },
 
+  setAnkleAction(e) {
+    const raw = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.action;
+    const act = ['plantar', 'dorsi', 'both'].includes(raw) ? raw : 'plantar';
+    this._userPickedAction = true;
+    this.setData({ ankleAction: act });
+    api.saveAnkleCheckin({ action: act, setsCompleted: 0 });
+  },
+
+  cycleAnkleAction() {
+    const order = ['plantar', 'dorsi', 'both'];
+    const labels = { plantar: '脚尖下压（小腿后侧）', dorsi: '向上勾脚（小腿前外侧）', both: '上下往复（勾脚实测+下压拉伸）' };
+    const idx = order.indexOf(this.data.ankleAction || 'plantar');
+    const next = order[(idx + 1) % order.length];
+    this._userPickedAction = true;
+    this.setData({ ankleAction: next });
+    api.saveAnkleCheckin({ action: next, setsCompleted: 0 });
+    wx.showToast({ title: `已切换：${labels[next]}`, icon: 'none', duration: 1500 });
+  },
+
   toggleAnklePosture() {
     this.setData({ anklePosture: this.data.anklePosture === 'standing' ? 'lying' : 'standing' });
   },
 
   cycleAnkleHold() {
+    this._userPickedHold = true;
     const choices = [4, 5, 6, 8];
     const idx = choices.indexOf(Number(this.data.ankleHoldSec || 6));
     this.setData({ ankleHoldSec: choices[(idx + 1) % choices.length] });
@@ -1283,13 +1358,57 @@ Page({
     this.setData({ ankleVoiceOn: next });
   },
 
+  _loadRmRecords() {
+    let rec = {};
+    try { rec = wx.getStorageSync('aaw_rm_records') || {}; } catch (e) {}
+    const songs = (this.data.ankleBeatSongs || []).map((s) => {
+      const r = rec[s.id];
+      if (!r || !r.bestScore) {
+        return { ...s, bestGrade: 'NEW', bestGradeClass: 'new', bestStars: 0, bestScoreText: '' };
+      }
+      const g = r.bestGrade || 'A';
+      const gc = (g === 'SSS' || g === 'SS') ? 'sss' : (g === 'S' ? 's' : 'a');
+      const stars = Number(r.bestStars || (g === 'SSS' || g === 'SS' ? 3 : (g === 'S' ? 2 : 1)));
+      return {
+        ...s,
+        bestGrade: g,
+        bestGradeClass: gc,
+        bestStars: stars,
+        bestScoreText: `最高分 ${r.bestScore}${r.bestAcc ? (' · 准度 ' + r.bestAcc + '%') : ''}`,
+      };
+    });
+    const active = songs.find((x) => x.id === this.data.ankleBgmId) || songs[0];
+    this.setData({ ankleBeatSongs: songs, ankleActiveSong: active });
+  },
+
+  cycleBeatQuickPreset() {
+    const presets = [
+      { reps: 15, speed: 0.8, tip: '15次 · 舒缓' },
+      { reps: 20, speed: 0.8, tip: '20次 · 舒缓' },
+      { reps: 20, speed: 1,   tip: '20次 · 标准' },
+      { reps: 20, speed: 1.25, tip: '20次 · 轻快' },
+      { reps: 30, speed: 1,   tip: '30次 · 标准' },
+    ];
+    const curIdx = presets.findIndex((p) => p.reps === (this.data.ankleBeatReps || 20) && p.speed === (this.data.ankleBeatSpeed || 0.8));
+    const next = presets[(curIdx + 1) % presets.length];
+    this._userPickedReps = true;
+    this.setData({ ankleBeatReps: next.reps, ankleBeatSpeed: next.speed });
+    wx.showToast({ title: `已切换：${next.tip}`, icon: 'none', duration: 1200 });
+  },
+
   setBeatReps(e) {
+    this._userPickedReps = true;
     const r = Number(e.currentTarget.dataset.reps || 20);
     this.setData({ ankleBeatReps: r });
   },
 
+  setBeatSpeed(e) {
+    const sp = Number(e.currentTarget.dataset.speed || 0.8);
+    this.setData({ ankleBeatSpeed: [0.8, 1, 1.25].includes(sp) ? sp : 0.8 });
+  },
+
   selectBeatSong(e) {
-    const id = e.currentTarget.dataset.id || 'edm';
+    const id = e.currentTarget.dataset.id || 'calm';
     const found = (this.data.ankleBeatSongs || []).find((s) => s.id === id) || this.data.ankleBeatSongs[0];
     this.setData({ ankleBgmId: id, ankleActiveSong: found });
     sound.startBgm(id);
@@ -1299,25 +1418,31 @@ Page({
     const muted = sound.toggleMute();
     this.setData({ bgmMuted: muted });
     if (!muted && this.data.ankleLobbyMode === 'beat') {
-      sound.startBgm(this.data.ankleBgmId || 'edm');
+      sound.startBgm(this.data.ankleBgmId || 'calm');
     }
   },
 
   launchAnkleSong(e) {
     const ds = e.currentTarget.dataset || {};
-    const id = ds.id || this.data.ankleBgmId || 'edm';
+    const id = ds.id || this.data.ankleBgmId || 'calm';
     const found = (this.data.ankleBeatSongs || []).find((s) => s.id === id);
     if (found) this.setData({ ankleBgmId: id, ankleActiveSong: found });
     const sets = ds.reps || this.data.ankleBeatReps || 20;
-    this._safeNavigate(`/pages/ankle/ankle?mode=beat&foot=${this.data.ankleFoot}&sets=${sets}&bgm=${id}`);
+    const voiceFlag = this.data.ankleVoiceOn !== false ? 1 : 0;
+    const sp = this.data.ankleBeatSpeed || 0.8;
+    const act = this.data.ankleAction || 'plantar';
+    this._safeNavigate(`/pages/ankle/ankle?mode=beat&foot=${this.data.ankleFoot}&action=${act}&sets=${sets}&hold=${this.data.ankleHoldSec || 6}&posture=${this.data.anklePosture || 'lying'}&voice=${voiceFlag}&bgm=${id}&speed=${sp}`);
   },
 
   launchAnkle(e) {
     const ds = e.currentTarget.dataset || {};
     const m = ds.mode === 'beat' ? 'beat' : 'keep';
-    const sets = ds.reps || ds.sets || 20;
+    const sets = ds.reps || ds.sets || this.data.ankleBeatReps || 20;
     const voiceFlag = this.data.ankleVoiceOn !== false ? 1 : 0;
-    this._safeNavigate(`/pages/ankle/ankle?mode=${m}&foot=${this.data.ankleFoot}&sets=${sets}&hold=${this.data.ankleHoldSec || 6}&posture=${this.data.anklePosture || 'lying'}&voice=${voiceFlag}`);
+    const bgmId = this.data.ankleBgmId || 'calm';
+    const sp = this.data.ankleBeatSpeed || 0.8;
+    const act = this.data.ankleAction || 'plantar';
+    this._safeNavigate(`/pages/ankle/ankle?mode=${m}&foot=${this.data.ankleFoot}&action=${act}&sets=${sets}&hold=${this.data.ankleHoldSec || 6}&posture=${this.data.anklePosture || 'lying'}&voice=${voiceFlag}&bgm=${bgmId}&speed=${sp}`);
   },
 
   openHomePrefs() { this.setData({ showHomePrefs: true }); },

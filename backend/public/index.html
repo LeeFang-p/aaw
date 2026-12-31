@@ -250,7 +250,7 @@
                           class="apple-seg-btn"
                           :class="{ active: trendMetric === 'alerts' }"
                           @click="trendMetric = 'alerts'"
-                        >红线告警</button>
+                        >超限次数</button>
                       </div>
                     </div>
                   </template>
@@ -376,15 +376,17 @@
                     <span class="num-mono txt-muted">{{ formatTime(row.lastSessionAt) }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="270" align="center">
+                <el-table-column label="操作" width="290" fixed="right" align="center">
                   <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="openEditPatientDialog(row)">补充档案</el-button>
-                    <el-divider direction="vertical" />
-                    <el-button link type="success" size="small" @click="openRecoveryDrawer(row.id)">恢复报告</el-button>
-                    <el-divider direction="vertical" />
-                    <el-button link type="primary" size="small" @click="jumpToPatientSessions(row.id)">训练记录</el-button>
-                    <el-divider direction="vertical" />
-                    <el-button link type="primary" size="small" @click="jumpToPatientConfig(row.id)">参数</el-button>
+                    <div style="display:inline-flex;align-items:center;white-space:nowrap;gap:2px;">
+                      <el-button link type="primary" size="small" @click="openEditPatientDialog(row)">补充档案</el-button>
+                      <el-divider direction="vertical" />
+                      <el-button link type="success" size="small" @click="openRecoveryDrawer(row.id)">恢复报告</el-button>
+                      <el-divider direction="vertical" />
+                      <el-button link type="primary" size="small" @click="jumpToPatientSessions(row.id)">训练记录</el-button>
+                      <el-divider direction="vertical" />
+                      <el-button link type="primary" size="small" @click="jumpToPatientConfig(row.id)">参数</el-button>
+                    </div>
                   </template>
                 </el-table-column>
               </el-table>
@@ -502,11 +504,16 @@
                     <el-progress :percentage="row.avgCompliance || 0" :color="complianceColor(row.avgCompliance)" :show-text="false" :stroke-width="6" style="margin-top:4px;" />
                   </template>
                 </el-table-column>
-                <el-table-column label="肌力基准 (mV)" min-width="135">
+                <el-table-column label="肌力基准 (mV)" min-width="145">
                   <template #default="{ row }">
-                    <span class="num-mono">{{ row.latestBaselineMv || '--' }}</span>
-                    <span v-if="row.baselineDelta > 0" style="color:#16a34a;font-size:12px;margin-left:4px;">(+{{ row.baselineDelta }})</span>
-                    <span v-else-if="row.baselineDelta < 0" style="color:#d97706;font-size:12px;margin-left:4px;">({{ row.baselineDelta }})</span>
+                    <div>
+                      <span class="num-mono">{{ row.latestBaselineMv || '--' }}</span>
+                      <span v-if="row.baselineDelta > 0" style="color:#16a34a;font-size:12px;margin-left:4px;">(+{{ row.baselineDelta }})</span>
+                      <span v-else-if="row.baselineDelta < 0" style="color:#d97706;font-size:12px;margin-left:4px;">({{ row.baselineDelta }})</span>
+                    </div>
+                    <div v-if="row.actionBaselines && row.actionBaselines.plantar > 0 && row.actionBaselines.dorsi > 0" class="txt-muted num-mono" style="font-size:11px;margin-top:2px;">
+                      下压 {{ row.actionBaselines.plantar }} / 勾脚 {{ row.actionBaselines.dorsi }}
+                    </div>
                   </template>
                 </el-table-column>
                 <el-table-column prop="alertCount" label="超限次数" width="92" align="center" sortable>
@@ -536,7 +543,7 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="训练模式">
-                  <el-select v-model="sessionQuery.gameMode" style="width: 150px;">
+                  <el-select v-model="sessionQuery.gameMode" style="width: 196px;">
                     <el-option label="全部模式" value="all" />
                     <el-option label="足踝训练 · 锻炼模式" value="ankle_keep" />
                     <el-option label="足踝训练 · 节奏模式" value="ankle_beat" />
@@ -611,8 +618,8 @@
                 <el-table-column prop="gameMode" label="训练模式" min-width="145">
                   <template #default="{ row }">
                     <el-tag :type="gameTagType(row.gameMode)" size="small" effect="light">{{ gameLabel(row.gameMode) }}</el-tag>
-                    <div v-if="row.foot || row.posture" class="txt-muted" style="font-size:11px;margin-top:2px;">
-                      {{ row.foot === 'right' ? '右脚' : (row.foot === 'left' ? '左脚' : '') }}{{ row.foot && row.posture ? ' · ' : '' }}{{ row.posture === 'standing' ? '站姿' : (row.posture === 'lying' ? '卧姿' : '') }}
+                    <div v-if="row.foot || row.posture || row.action" class="txt-muted" style="font-size:11px;margin-top:2px;">
+                      {{ row.foot === 'right' ? '右脚' : (row.foot === 'left' ? '左脚' : '') }}{{ row.foot && (row.action || row.posture) ? ' · ' : '' }}{{ row.action ? actionLabel(row.action) : '' }}{{ row.action && row.posture ? ' · ' : '' }}{{ row.posture === 'standing' ? '站姿' : (row.posture === 'lying' ? '卧姿' : '') }}
                     </div>
                   </template>
                 </el-table-column>
@@ -820,7 +827,7 @@
                           <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
                         </el-tooltip>
                       </template>
-                      <el-slider v-model="configForm.lowerBoundPct" :min="40" :max="95" :step="5" show-input />
+                      <el-slider v-model="configForm.lowerBoundPct" :min="40" :max="95" :step="5" show-input input-size="small" />
                     </el-form-item>
                     <el-form-item>
                       <template #label>
@@ -829,7 +836,7 @@
                           <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
                         </el-tooltip>
                       </template>
-                      <el-slider v-model="configForm.upperBoundPct" :min="105" :max="200" :step="5" show-input />
+                      <el-slider v-model="configForm.upperBoundPct" :min="105" :max="200" :step="5" show-input input-size="small" />
                     </el-form-item>
                     <el-form-item>
                       <template #label>
@@ -838,7 +845,7 @@
                           <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
                         </el-tooltip>
                       </template>
-                      <el-slider v-model="configForm.minInRangeRatio" :min="30" :max="90" :step="5" show-input />
+                      <el-slider v-model="configForm.minInRangeRatio" :min="30" :max="90" :step="5" show-input input-size="small" />
                     </el-form-item>
                   </el-col>
 
@@ -886,6 +893,19 @@
                       <el-col :xs="24" :md="12">
                         <el-form-item>
                           <template #label>
+                            <span>默认训练动作</span>
+                            <el-tooltip content="小程序进入足踝训练时默认选中的动作：脚尖下压（贴小腿后侧）、向上勾脚（贴小腿前外侧）或上下往复（贴小腿前外侧，测勾脚+引导下压舒展）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-radio-group v-model="configForm.defaultAction" size="small">
+                            <el-radio-button label="plantar">脚尖下压</el-radio-button>
+                            <el-radio-button label="dorsi">向上勾脚</el-radio-button>
+                            <el-radio-button label="both">上下往复</el-radio-button>
+                          </el-radio-group>
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
                             <span>单次放松时长 (秒)</span>
                             <el-tooltip content="每次下压回位后的肌肉休息秒数，保证肌肉充分放松再做下一次" placement="top">
                               <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
@@ -900,7 +920,7 @@
                               <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
                             </el-tooltip>
                           </template>
-                          <el-input-number v-model="configForm.calibrationReps" :min="3" :max="5" style="width:100%;" />
+                          <el-input-number v-model="configForm.calibrationReps" :min="2" :max="5" style="width:100%;" />
                         </el-form-item>
                         <el-form-item>
                           <template #label>
@@ -909,7 +929,7 @@
                               <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
                             </el-tooltip>
                           </template>
-                          <el-slider v-model="configForm.relaxBoundPct" :min="15" :max="60" :step="5" show-input />
+                          <el-slider v-model="configForm.relaxBoundPct" :min="15" :max="60" :step="5" show-input input-size="small" />
                         </el-form-item>
                         <el-form-item>
                           <template #label>
@@ -1314,7 +1334,7 @@
                 </div>
               </template>
 
-              <el-table :data="adminUsers" stripe style="width:100%;">
+              <el-table :data="adminUsers" stripe class="apple-table" style="width:100%;">
                 <el-table-column prop="username" label="登录账号" min-width="140">
                   <template #default="{ row }">
                     <span style="font-weight:600;">{{ row.username }}</span>
@@ -1518,7 +1538,7 @@
         <div><strong>动作合格门槛 (%)</strong>：单次保持期间停留在合格绿区内的时间占比，达到即算合格。</div>
         <div><strong>目标次数 / 保持与放松时长</strong>：单组训练节奏与达标次数，完成后自动记为当日该时段打卡。</div>
         <div><strong>兜底安全红线 (mV)</strong>：绝对安全上限，超过时小程序提醒放松、后台静默记录超限次数。</div>
-        <div><strong>放松回落上限 (%) &amp; 打卡时间点</strong>：位于「更多设置」，控制放松到位标准与每日 1~6 个打卡时段。</div>
+        <div><strong>默认训练动作 &amp; 放松回落上限 (%) &amp; 打卡时间点</strong>：位于「更多设置」，可设定默认动作（下压 / 勾脚 / 往复）、放松标准与每日 1~6 个打卡时段。</div>
       </div>
       <template #footer>
         <el-button type="primary" @click="guideDialogVisible = false">我知道了</el-button>
@@ -1552,7 +1572,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
           <div>
             <span style="font-size:18px;font-weight:700;">{{ recoveryDetail.overview.name }}</span>
-            <span class="txt-muted" style="margin-left:8px;">{{ recoveryDetail.overview.patientId }} · {{ recoveryDetail.overview.ward || '默认单元' }} · {{ recoveryDetail.overview.stage || '标准阶段' }}</span>
+            <span class="txt-muted" style="margin-left:8px;">{{ recoveryDetail.overview.patientId }} · {{ recoveryDetail.overview.muscle || '足踝肌群' }}{{ recoveryDetail.overview.stage ? (' · ' + recoveryDetail.overview.stage) : '' }}</span>
           </div>
           <el-tag :type="recoveryDetail.overview.statusType" effect="dark">{{ recoveryDetail.overview.statusLabel }}</el-tag>
         </div>
@@ -1576,7 +1596,7 @@
             <div class="acd-kpi"><div class="acd-kpi-k">7天打卡率</div><div class="acd-kpi-v num-mono">{{ recoveryDetail.overview.checkinRate }}%</div></div>
           </el-col>
           <el-col :span="6">
-            <div class="acd-kpi"><div class="acd-kpi-k">红线告警</div><div class="acd-kpi-v num-mono" :class="{ 'txt-danger': recoveryDetail.overview.alertCount > 0 }">{{ recoveryDetail.overview.alertCount }} 次</div></div>
+            <div class="acd-kpi"><div class="acd-kpi-k">超限次数</div><div class="acd-kpi-v num-mono" :class="{ 'txt-danger': recoveryDetail.overview.alertCount > 0 }">{{ recoveryDetail.overview.alertCount }} 次</div></div>
           </el-col>
         </el-row>
 
@@ -1587,6 +1607,11 @@
             <el-tag type="warning" effect="light">↓ 发力偏低：{{ recoveryDetail.overview.mistakes.under }} 次</el-tag>
             <el-tag type="danger" effect="light">↑ 用力过猛：{{ recoveryDetail.overview.mistakes.over }} 次</el-tag>
             <el-tag type="info" effect="light">〜 放松不彻底：{{ recoveryDetail.overview.mistakes.relaxFail }} 次</el-tag>
+            <el-tag v-if="recoveryDetail.overview.actionBaselines && (recoveryDetail.overview.actionBaselines.plantar > 0 || recoveryDetail.overview.actionBaselines.dorsi > 0)" type="primary" effect="plain">
+              肌力基准：{{ recoveryDetail.overview.actionBaselines.plantar > 0 && recoveryDetail.overview.actionBaselines.dorsi > 0
+                ? (`下压 ${recoveryDetail.overview.actionBaselines.plantar} / 勾脚 ${recoveryDetail.overview.actionBaselines.dorsi} mV`)
+                : (`${recoveryDetail.overview.latestBaselineMv} mV`) }}
+            </el-tag>
           </div>
         </el-card>
 
@@ -1630,6 +1655,7 @@
               <div class="acd-title-row">
                 <span class="acd-title">{{ selectedSession.patientName || selectedSession.patientId }}</span>
                 <span class="acd-mode-pill">{{ gameLabel(selectedSession.gameMode) }}</span>
+                <span v-if="selectedSession.action && (selectedSession.gameMode === 'ankle_keep' || selectedSession.gameMode === 'ankle_beat')" class="acd-mode-pill">{{ actionLabel(selectedSession.action) }}</span>
               </div>
               <div class="acd-sub num-mono">{{ formatTime(selectedSession.createdAt) }} · 肌电包络曲线回放</div>
             </div>

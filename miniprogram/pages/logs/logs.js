@@ -5,6 +5,8 @@ const api = require('../../utils/api');
 const PAGE_SIZE = 10;
 
 const GAME_META = {
+  ankle_keep: { name: '足踝训练 · 跟练', color: '#10b981' },
+  ankle_beat: { name: '足踝训练 · 音游', color: '#38bdf8' },
   raiden: { name: '雷电战机', color: '#0071e3' },
   dino: { name: '快跑小恐龙', color: '#34c759' },
   runner: { name: '快跑小恐龙', color: '#34c759' },
@@ -35,8 +37,8 @@ Page({
   data: {
     activeTab: 'summary',
     pickerIndex: 0,
-    pickerIds: ['all', 'raiden', 'dino', 'cruise', 'inflate', 'slice'],
-    pickerLabels: ['全部游戏', '雷电战机', '快跑小恐龙', '晴空热气球', '活力投篮王', '极速切水果'],
+    pickerIds: ['all', 'ankle_keep', 'ankle_beat'],
+    pickerLabels: ['全部模式', '足踝训练 · 跟练', '足踝训练 · 音游'],
     // 1. 达标汇总（数据库分页，固定每页 10 条）
     pagedSummaryRows: [],
     sumPage: 1,
@@ -143,13 +145,17 @@ Page({
     const mapped = raw.map((s) => {
       const meta = GAME_META[s.gameMode] || { name: s.gameMode || '训练', color: '#0071e3' };
       const overRed = Number(s.maxRmsMv || 0) >= Number(s.dangerThresholdMv || 260);
+      const footTxt = s.foot === 'right' ? '右脚' : (s.foot === 'left' ? '左脚' : '');
+      const actTxt = s.action === 'dorsi' ? '勾脚' : (s.action === 'both' ? '往复' : (s.action === 'plantar' ? '下压' : ''));
+      const tagParts = [footTxt, actTxt].filter(Boolean);
+      const footTag = tagParts.length ? `（${tagParts.join('·')}）` : '';
       return {
         ...s,
-        gameName: meta.name,
+        gameName: `${meta.name}${footTag}`,
         modeColor: meta.color,
         timeText: fmtLocal(s.createdAt),
         overRed,
-        alertText: s.alertCount > 0 ? `告警 ${s.alertCount} 次` : '零超标',
+        alertText: s.alertCount > 0 ? `超限 ${s.alertCount} 次` : '零超限',
       };
     });
     this.setData({

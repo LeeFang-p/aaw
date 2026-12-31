@@ -6,51 +6,28 @@
       <view class="avatar-edit-bar">更换</view>
     </button>
 
-    <view class="hero-name">{{ realName || nickName || '轻触头像联动微信' }}</view>
-    <view class="hero-sub" wx:if="{{ patientId && patientId !== 'default' }}">
+    <view class="hero-name">{{ realName || nickName || '轻触选择头像（选填）' }}</view>
+    <view class="hero-sub" wx:if="{{ hasExisting && patientId && patientId !== 'default' }}">
       <text>训练编号 · {{ patientId }}</text>
     </view>
-    <view class="wx-status-pill {{ wxReady ? 'on' : '' }}">
+    <view class="wx-status-pill {{ hasExisting ? 'on' : '' }}">
       <view class="wx-dot"></view>
-      <text>{{ wxReady ? '微信身份已就绪' : '正在连接微信...' }}</text>
+      <text>{{ hasExisting ? '训练档案已同步' : '当前为游客体验 · 可自愿登录同步记录' }}</text>
     </view>
   </view>
 
-  <!-- 2. iOS Inset Grouped List：微信信息联动 -->
-  <view class="group-caption">微信联动</view>
+  <!-- 2. iOS Inset Grouped List：基础信息（不采集手机号，头像与微信昵称均为用户自愿选填） -->
+  <view class="group-caption">个人训练资料</view>
   <view class="ios-group">
     <view class="ios-cell">
-      <text class="cell-lbl">微信昵称</text>
+      <text class="cell-lbl">昵称 / 姓名</text>
       <input
         class="cell-inp"
         type="nickname"
-        value="{{ nickName }}"
+        value="{{ realName || nickName }}"
         bindinput="onNickInput"
         bindblur="onNickInput"
-        placeholder="轻触使用微信昵称"
-        placeholder-class="inp-ph"
-      />
-    </view>
-    <view class="cell-sep"></view>
-    <view class="ios-cell">
-      <text class="cell-lbl">微信手机号</text>
-      <view class="cell-right">
-        <text class="cell-val" wx:if="{{ phoneBound }}">{{ phoneMask }}</text>
-        <button wx:else class="wx-link-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">一键授权绑定 ›</button>
-      </view>
-    </view>
-  </view>
-
-  <!-- 3. iOS Inset Grouped List：基础信息 -->
-  <view class="group-caption">基础信息</view>
-  <view class="ios-group">
-    <view class="ios-cell">
-      <text class="cell-lbl">姓名 / 昵称</text>
-      <input
-        class="cell-inp"
-        value="{{ realName }}"
-        bindinput="onNameInput"
-        placeholder="如：林女士"
+        placeholder="轻触填入微信昵称或自行输入"
         placeholder-class="inp-ph"
       />
     </view>
@@ -66,7 +43,8 @@
     </view>
   </view>
 
-  <block wx:if="{{ hasExisting }}">
+  <!-- 旧版小游戏发力习惯区块暂隐藏保留（当前足踝训练使用 3 秒静息 + 3 次校准） -->
+  <block wx:if="{{ false && hasExisting }}">
     <view class="group-caption">首次发力习惯 · 仅本机</view>
     <view class="ios-group" wx:if="{{ habit && habit.muscle === muscle }}">
       <view class="ios-cell"><text class="cell-lbl">典型净峰值</text><text class="cell-val">{{ habit.peakMv }} mV</text></view>
@@ -103,13 +81,13 @@
   </view>
 
   <!-- 5. Apple Blue 主按钮与次级操作 -->
-  <view class="ios-primary-btn" hover-class="btn-tap" bindtap="onSubmit">保存并同步档案</view>
+  <view class="ios-primary-btn" hover-class="btn-tap" bindtap="onSubmit">{{ hasExisting ? '保存档案修改' : '登录并同步训练档案' }}</view>
 
   <view class="ios-group mt-28" wx:if="{{ hasExisting }}">
     <view class="ios-cell center-cell" bindtap="onLogout">
-      <text class="danger-txt">清除本地档案</text>
+      <text class="danger-txt">退出登录并清除本地档案</text>
     </view>
   </view>
 
-  <view class="guest-link" bindtap="onGuestSkip">暂不登记，游客体验</view>
+  <view class="guest-link" bindtap="onGuestSkip">暂不登录，返回继续体验</view>
 </view>

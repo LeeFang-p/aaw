@@ -7,12 +7,14 @@ const SYNC_INTERVAL_MS = 5 * 60 * 1000; // 每 5 分钟自动后台同步一次
 
 App({
   globalData: {
+    bleManager,
     config: api.getCachedConfig(),
     lastSyncAt: 0,
   },
 
   onLaunch() {
-    this.ensureWxLogin();
+    // 合规要求：启动时仅拉取公共默认训练参数，不自动触发微信登录建档；待用户浏览体验后主动点击登录
+    this.refreshConfig();
     this._startAutoSync();
   },
 

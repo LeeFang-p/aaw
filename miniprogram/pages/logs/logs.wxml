@@ -12,7 +12,7 @@
       </view>
       <view class="kpi-div"></view>
       <view class="kpi-item">
-        <text class="kpi-val safe">{{ summary.avgCompliance }}%</text>
+        <text class="kpi-val {{ summary.count > 0 ? (summary.avgCompliance >= 80 ? 'safe' : (summary.avgCompliance >= 60 ? 'warn' : 'danger')) : '' }}">{{ summary.avgCompliance }}%</text>
         <text class="kpi-lbl">汇总达标率</text>
       </view>
       <view class="kpi-div"></view>
@@ -39,7 +39,7 @@
   <block wx:if="{{ activeTab === 'summary' }}">
     <view class="table-card">
       <view class="table-head">
-        <view class="th col-game">游戏项目</view>
+        <view class="th col-game">训练模式</view>
         <view class="th col-num">次数</view>
         <view class="th col-rate">平均达标率</view>
         <view class="th col-dur">累计时长</view>
@@ -68,7 +68,7 @@
   <!-- Tab 2: 训练明细（下拉选择器适配几十款游戏 + 严格三列对齐，无单条达标率） -->
   <block wx:if="{{ activeTab === 'sessions' }}">
     <view class="filter-bar">
-      <text class="filter-lbl">按游戏筛选</text>
+      <text class="filter-lbl">按模式筛选</text>
       <picker mode="selector" range="{{ pickerLabels }}" value="{{ pickerIndex }}" bindchange="onPickerChange">
         <view class="picker-pill">
           <text class="picker-txt">{{ pickerLabels[pickerIndex] }}</text>
