@@ -968,6 +968,15 @@ Page({
     if (!this._userPickedAction && ['plantar', 'dorsi', 'both'].includes(c.defaultAction)) {
       patch.ankleAction = c.defaultAction;
     }
+    const bp = c.beatParams || {};
+    if (!this._userPickedSpeed && [0.8, 1, 1.25].includes(Number(bp.defaultSpeed))) {
+      patch.ankleBeatSpeed = Number(bp.defaultSpeed);
+    }
+    if (!this._userPickedBgm && ['calm', 'city', 'edm', 'arcade'].includes(bp.defaultBgm)) {
+      patch.ankleBgmId = bp.defaultBgm;
+      const foundSong = (this.data.ankleBeatSongs || []).find((s) => s.id === bp.defaultBgm);
+      if (foundSong) patch.ankleActiveSong = foundSong;
+    }
     this.setData(patch);
   },
 
@@ -1392,6 +1401,7 @@ Page({
     const curIdx = presets.findIndex((p) => p.reps === (this.data.ankleBeatReps || 20) && p.speed === (this.data.ankleBeatSpeed || 0.8));
     const next = presets[(curIdx + 1) % presets.length];
     this._userPickedReps = true;
+    this._userPickedSpeed = true;
     this.setData({ ankleBeatReps: next.reps, ankleBeatSpeed: next.speed });
     wx.showToast({ title: `已切换：${next.tip}`, icon: 'none', duration: 1200 });
   },
@@ -1403,11 +1413,13 @@ Page({
   },
 
   setBeatSpeed(e) {
+    this._userPickedSpeed = true;
     const sp = Number(e.currentTarget.dataset.speed || 0.8);
     this.setData({ ankleBeatSpeed: [0.8, 1, 1.25].includes(sp) ? sp : 0.8 });
   },
 
   selectBeatSong(e) {
+    this._userPickedBgm = true;
     const id = e.currentTarget.dataset.id || 'calm';
     const found = (this.data.ankleBeatSongs || []).find((s) => s.id === id) || this.data.ankleBeatSongs[0];
     this.setData({ ankleBgmId: id, ankleActiveSong: found });

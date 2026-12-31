@@ -130,8 +130,15 @@ Page({
     const targetSets = Math.max(5, Math.min(50, Number((options && options.sets) || cfg.targetReps || 20)));
     const holdSec = Math.max(3, Math.min(8, Number((options && options.hold) || cfg.holdSec || 6)));
     const relaxSec = Math.max(3, Math.min(8, Number((options && options.relax) || cfg.relaxSec || 5)));
-    const rawSp = Number(options && options.speed);
+    const bp = (cfg && cfg.beatParams) || {};
+    const rawSp = Number((options && options.speed) || bp.defaultSpeed || 0.8);
     const rmSpeed = [0.8, 1, 1.25].includes(rawSp) ? rawSp : 0.8;
+    this._rmPerfectSec = Math.max(0.12, Math.min(0.5, Number(bp.perfectWindowMs || 250) / 1000));
+    this._rmGreatSec = Math.max(this._rmPerfectSec + 0.1, Math.min(0.9, Number(bp.greatWindowMs || 500) / 1000));
+    this._rmStar1Pct = Math.max(10, Math.min(60, Number(bp.star1Pct || 30)));
+    this._rmStar2Pct = Math.max(this._rmStar1Pct + 10, Math.min(85, Number(bp.star2Pct || 62)));
+    this._rmStar3Pct = Math.max(this._rmStar2Pct + 10, Math.min(100, Number(bp.star3Pct || 88)));
+    this._rmFeverCombo = Math.max(5, Math.min(100, Number(bp.feverCombo || 30)));
 
     const ble = bleManager;
     this._cfg = cfg;
@@ -229,7 +236,8 @@ Page({
     this._startedAt = Date.now();
     this._uiTick = 0;
 
-    this._selectedBgm = (options && options.bgm) || 'calm';
+    const defBgm = ['calm', 'city', 'edm', 'arcade'].includes(bp.defaultBgm) ? bp.defaultBgm : 'calm';
+    this._selectedBgm = (options && options.bgm) || defBgm;
     this._bgmKey = mode === 'beat' ? this._selectedBgm : 'keep';
     this._footSheets = { shin: null, foot: null, guide: null };
     this.setData({
@@ -792,7 +800,7 @@ Page({
         if (ratio >= this._minInRangeRatio) {
           this._qualifiedReps += 1;
           const qPct = this.data.targetSets > 0 ? Math.min(100, Math.round((this._qualifiedReps / this.data.targetSets) * 100)) : 0;
-          const newStars = qPct >= 88 ? 3 : (qPct >= 62 ? 2 : (qPct >= 30 ? 1 : 0));
+          const newStars = qPct >= this._rmStar3Pct ? 3 : (qPct >= this._rmStar2Pct ? 2 : (qPct >= this._rmStar1Pct ? 1 : 0));
           if (newStars > (this._rmStars || 0) && this.data.mode === 'beat') {
             this._rmStars = newStars;
             this._rmMilestoneText = newStars === 3 ? '★★★ 三星通关达成！' : (newStars === 2 ? '★★ 点亮第 2 颗星！' : '★ 点亮第 1 颗星！');
@@ -801,7 +809,7 @@ Page({
             sound.playSfx('star');
           }
           const isPerf = ratio >= 0.78;
-          const mult = this._combo >= 30 ? 2 : 1;
+          const mult = this._combo >= this._rmFeverCombo ? 2 : 1;
           const pts = (1000 + Math.min(200, this._combo) * 10) * mult;
           this._rmScore += pts;
           this._rmPopups.push({ text: `+${pts}`, y: 0, life: 1.0, color: isPerf ? '#fde047' : '#38bdf8' });
@@ -1038,7 +1046,7 @@ Page({
       const okZone = inRange && !overRed;
       if (this._stage === 'training') {
         const pt = phase.type;
-        const judgeByDelta = (d) => (d <= 0.25 ? 'perfect' : (d <= 0.5 ? 'great' : 'good'));
+        const judgeByDelta = (d) => (d <= this._rmPerfectSec ? 'perfect' : (d <= this._rmGreatSec ? 'great' : 'good'));
         // Head: first time patient's sEMG enters the green zone for this note
         if ((pt === 'press_in' || pt === 'plantar') && !this._rmHeadJudged && okZone) {
           this._rmHeadJudged = true;
@@ -1057,7 +1065,7 @@ Page({
               if (this._combo > this._rmMaxCombo) this._rmMaxCombo = this._combo;
               this._checkRmMilestone();
               this._rmComboPop = 0.7;
-              const mult = this._combo >= 30 ? 2 : 1;
+              const mult = this._combo >= this._rmFeverCombo ? 2 : 1;
               this._rmScore += (50 + Math.min(100, this._combo)) * mult;
               this._rmHitFlash = Math.max(this._rmHitFlash, 0.6);
               this._rmRecoil = Math.max(this._rmRecoil, 0.5);
@@ -1126,7 +1134,7 @@ Page({
         rmSongProgPct: songProg,
         rmStars: this._rmStars || 0,
         rmStarProgPct: starProgPct,
-        rmFeverOn: this._combo >= 30,
+        rmFeverOn: this._combo >= this._rmFeverCombo,
         remSecText: remTxt,
         phaseProgPct: progPct,
         phaseSub: isLeadOff ? '电极贴片松动，请轻压检查贴合' : (overRed ? '超过安全红线，请立即放松' : (isCal ? this._calHint : (phase.sub || ''))),
@@ -1311,12 +1319,13 @@ Page({
   },
 
   _checkRmMilestone() {
+    const fc = this._rmFeverCombo || 30;
     const milestones = [
       { n: 200, txt: '200 COMBO · LEGEND' },
       { n: 100, txt: '100 COMBO · GODLIKE' },
       { n: 50,  txt: '50 COMBO · ON FIRE' },
-      { n: 30,  txt: '30 COMBO · FEVER ×2' },
-    ];
+      { n: fc,  txt: `${fc} COMBO · FEVER ×2` },
+    ].sort((a, b) => b.n - a.n);
     for (const m of milestones) {
       if (this._combo >= m.n && (this._rmLastMilestone || 0) < m.n) {
         this._rmLastMilestone = m.n;
@@ -1346,7 +1355,7 @@ Page({
     this._rmComboPop = 1.0;
     if (kind === 'perfect') { this._rmPerfectCnt += 1; this._rmEdgeFlash = 1.0; } else { this._rmGreatCnt += 1; }
     const base = kind === 'perfect' ? 300 : (kind === 'great' ? 200 : 100);
-    const pts = base * (this._combo >= 30 ? 2 : 1);
+    const pts = base * (this._combo >= this._rmFeverCombo ? 2 : 1);
     this._rmScore += pts;
     this._rmPopups.push({ text: `+${pts}`, y: 0, life: 1.0, color: kind === 'perfect' ? '#fde047' : '#38bdf8' });
     this._rmHitFlash = 1.0;
@@ -1389,7 +1398,7 @@ Page({
     const th = themeMap[this._bgmKey] || themeMap.calm;
     const bpm = th.bpm;
     const musicSec = this._audioClockSec || nowSec;
-    const isFever = this._combo >= 30;
+    const isFever = this._combo >= this._rmFeverCombo;
     const bassPulse = (this._rmBassSmooth || 0) * 0.62; // Soft soothing breath instead of harsh strobe
     const pressingNow = (phase.active && inRange && !overRed) || this.data.simHolding || this._rmHitFlash > 0.15;
 
@@ -2445,7 +2454,7 @@ Page({
     const rmFullCombo = this.data.mode === 'beat' && (this._rmMissCnt || 0) === 0 && (this._rmMaxCombo || 0) >= 10;
     const finalScore = Math.floor(this._rmScore || 0);
     const finalGrade = rate >= 92 ? 'SSS' : (rate >= 80 ? 'SS' : (rate >= 65 ? 'S' : 'A'));
-    const finalStars = rate >= 88 ? 3 : (rate >= 60 ? 2 : (qual > 0 ? 1 : 0));
+    const finalStars = rate >= this._rmStar3Pct ? 3 : (rate >= this._rmStar2Pct ? 2 : (rate >= this._rmStar1Pct ? 1 : 0));
     let rmIsNewRecord = false;
     if (this.data.mode === 'beat' && finalScore > 0) {
       try {

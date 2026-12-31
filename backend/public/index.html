@@ -984,6 +984,99 @@
                       </el-col>
                     </el-row>
                   </el-collapse-item>
+
+                  <el-collapse-item name="beat">
+                    <template #title>
+                      <span style="font-weight:600;color:#475569;padding-left:6px;">星海音游（节奏模式）参数（流速、曲目、判定窗口、三星门槛与连击）</span>
+                    </template>
+                    <el-row :gutter="24" style="padding: 8px 10px 0;">
+                      <el-col :xs="24" :md="12">
+                        <el-form-item>
+                          <template #label>
+                            <span>默认音符流速</span>
+                            <el-tooltip content="节奏模式音符下落速度：0.8x 舒缓适合中老年与术后早期，1.0x 标准，1.25x 轻快进阶" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-radio-group v-model="configForm.beatParams.defaultSpeed" size="small">
+                            <el-radio-button :label="0.8">0.8x 舒缓</el-radio-button>
+                            <el-radio-button :label="1">1.0x 标准</el-radio-button>
+                            <el-radio-button :label="1.25">1.25x 轻快</el-radio-button>
+                          </el-radio-group>
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>默认推荐曲目</span>
+                            <el-tooltip content="进入星海音游大厅时默认选中的伴奏曲目" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-select v-model="configForm.beatParams.defaultBgm" style="width:100%;">
+                            <el-option label="星海钢琴 · 舒缓推荐" value="calm" />
+                            <el-option label="都市晚风 · 轻柔律动" value="city" />
+                            <el-option label="晴空微风 · 轻快节奏" value="edm" />
+                            <el-option label="晨曦跃动 · 活力节拍" value="arcade" />
+                          </el-select>
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>PERFECT 判定窗 (ms)</span>
+                            <el-tooltip content="踩点误差在该毫秒内判为 PERFECT（默认 ±250ms），调大更宽容" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-input-number v-model="configForm.beatParams.perfectWindowMs" :min="120" :max="500" :step="25" style="width:100%;" />
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>GREAT 判定窗 (ms)</span>
+                            <el-tooltip content="踩点误差超过 PERFECT 但在该毫秒内判为 GREAT（默认 ±500ms），其余为 GOOD" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-input-number v-model="configForm.beatParams.greatWindowMs" :min="250" :max="900" :step="50" style="width:100%;" />
+                        </el-form-item>
+                      </el-col>
+                      <el-col :xs="24" :md="12">
+                        <el-form-item>
+                          <template #label>
+                            <span>FEVER ×2 连击门槛</span>
+                            <el-tooltip content="连续踩点达到该连击数后开启双倍积分狂热特效（默认 30 连击）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-input-number v-model="configForm.beatParams.feverCombo" :min="5" :max="100" :step="5" style="width:100%;" />
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>1★ 通关合格率 (%)</span>
+                            <el-tooltip content="点亮第 1 颗星所需的动作合格率（默认 30%）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-slider v-model="configForm.beatParams.star1Pct" :min="10" :max="60" :step="2" show-input input-size="small" />
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>2★ 通关合格率 (%)</span>
+                            <el-tooltip content="点亮第 2 颗星所需的动作合格率（默认 62%）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-slider v-model="configForm.beatParams.star2Pct" :min="30" :max="85" :step="2" show-input input-size="small" />
+                        </el-form-item>
+                        <el-form-item>
+                          <template #label>
+                            <span>3★ 满星合格率 (%)</span>
+                            <el-tooltip content="点亮第 3 颗满星所需的动作合格率（默认 88%）" placement="top">
+                              <span style="display:inline-block;margin-left:4px;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;background:#e2e8f0;color:#475569;font-size:11px;cursor:help;">?</span>
+                            </el-tooltip>
+                          </template>
+                          <el-slider v-model="configForm.beatParams.star3Pct" :min="50" :max="100" :step="2" show-input input-size="small" />
+                        </el-form-item>
+                      </el-col>
+                    </el-row>
+                  </el-collapse-item>
                 </el-collapse>
 
                 <el-form-item style="margin-top: 8px;">

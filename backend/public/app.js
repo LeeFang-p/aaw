@@ -1237,6 +1237,16 @@
           raidenBossSec: 18,
           sliceBombRate: 16,
         },
+        beatParams: {
+          defaultSpeed: 0.8,
+          defaultBgm: 'calm',
+          perfectWindowMs: 250,
+          greatWindowMs: 500,
+          star1Pct: 30,
+          star2Pct: 62,
+          star3Pct: 88,
+          feverCombo: 30,
+        },
         perGame: {
           raiden: { enabled: true, initialLives: 5, baseSpeedScale: 1.0, rampEnabled: true, maxScale: 1.6, rampSec: 90, bossIntervalSec: 18, eliteRate: 35, showGuideOnStart: true },
           dino: { enabled: true, initialLives: 5, baseSpeedScale: 1.0, rampEnabled: true, maxScale: 1.6, rampSec: 90, birdRate: 34, hazardDamage: true, showGuideOnStart: true },
@@ -1326,6 +1336,11 @@
         Object.assign(configForm.gameParams, {
           initialLives: 5, baseSpeedScale: 1.0, bombEnabled: true, showGuideOnStart: true, raidenBossSec: 18, sliceBombRate: 16,
           ...(c.gameParams || {}),
+        });
+        Object.assign(configForm.beatParams, {
+          defaultSpeed: 0.8, defaultBgm: 'calm', perfectWindowMs: 250, greatWindowMs: 500,
+          star1Pct: 30, star2Pct: 62, star3Pct: 88, feverCombo: 30,
+          ...(c.beatParams || {}),
         });
         const pg = c.perGame || {};
         ['raiden', 'dino', 'cruise', 'inflate', 'slice'].forEach((gid) => {

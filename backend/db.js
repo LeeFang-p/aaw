@@ -198,6 +198,7 @@ async function loadStoreFromMysql() {
       battleEnabled: Boolean(r.battle_enabled),
       enabledGames: eg,
       gameParams: gp.gameParams || gp,
+      beatParams: gp.beatParams || undefined,
       perGame: gp.perGame || undefined,
       checkinSlots: Array.isArray(gp.checkinSlots) ? gp.checkinSlots : undefined,
       defaultAction: ['plantar', 'dorsi', 'both'].includes(gp.defaultAction) ? gp.defaultAction : 'plantar',
@@ -430,6 +431,7 @@ async function persistStoreToMysql(store) {
       for (const [pid, c] of Object.entries(store.configs)) {
         const gpPayload = {
           gameParams: c.gameParams || {},
+          beatParams: c.beatParams || undefined,
           perGame: c.perGame || undefined,
           checkinSlots: Array.isArray(c.checkinSlots) ? c.checkinSlots : undefined,
           defaultAction: ['plantar', 'dorsi', 'both'].includes(c.defaultAction) ? c.defaultAction : 'plantar',

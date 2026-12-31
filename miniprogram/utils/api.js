@@ -34,6 +34,16 @@ const FALLBACK_CONFIG = {
   difficultyRampSec: 90,
   battleEnabled: true,
   defaultAction: 'plantar',
+  beatParams: {
+    defaultSpeed: 0.8,
+    defaultBgm: 'calm',
+    perfectWindowMs: 250,
+    greatWindowMs: 500,
+    star1Pct: 30,
+    star2Pct: 62,
+    star3Pct: 88,
+    feverCombo: 30,
+  },
 };
 
 function getApiBase() {

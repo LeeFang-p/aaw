@@ -152,6 +152,17 @@ const DEFAULT_GAME_PARAMS = {
   sliceBombRate: 16,
 };
 
+const DEFAULT_BEAT_PARAMS = {
+  defaultSpeed: 0.8,
+  defaultBgm: 'calm',
+  perfectWindowMs: 250,
+  greatWindowMs: 500,
+  star1Pct: 30,
+  star2Pct: 62,
+  star3Pct: 88,
+  feverCombo: 30,
+};
+
 const DEFAULT_CHECKIN_SLOTS = [9, 13, 17, 21];
 
 const LEGACY_SLOT_KEYS = {
@@ -225,6 +236,7 @@ const DEFAULT_CONFIG = {
   battleEnabled: true,
   enabledGames: { ...DEFAULT_ENABLED_GAMES },
   gameParams: { ...DEFAULT_GAME_PARAMS },
+  beatParams: { ...DEFAULT_BEAT_PARAMS },
   updatedAt: new Date().toISOString(),
 };
 
@@ -599,6 +611,27 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
     })),
   };
 
+  const prevBp = { ...DEFAULT_BEAT_PARAMS, ...(existing.beatParams || {}) };
+  const inBp = input.beatParams && typeof input.beatParams === 'object' ? input.beatParams : {};
+  const rawSp = Number(inBp.defaultSpeed !== undefined ? inBp.defaultSpeed : prevBp.defaultSpeed);
+  const perfectWindowMs = clampNum(inBp.perfectWindowMs, prevBp.perfectWindowMs, 120, 500);
+  const greatWindowMs = Math.max(perfectWindowMs + 100, clampNum(inBp.greatWindowMs, prevBp.greatWindowMs, 250, 900));
+  const star1Pct = clampNum(inBp.star1Pct, prevBp.star1Pct, 10, 60);
+  const star2Pct = Math.max(star1Pct + 10, clampNum(inBp.star2Pct, prevBp.star2Pct, 30, 85));
+  const star3Pct = Math.max(star2Pct + 10, clampNum(inBp.star3Pct, prevBp.star3Pct, 50, 100));
+  const beatParams = {
+    defaultSpeed: [0.8, 1, 1.25].includes(rawSp) ? rawSp : 0.8,
+    defaultBgm: ['calm', 'city', 'edm', 'arcade'].includes(inBp.defaultBgm)
+      ? inBp.defaultBgm
+      : (['calm', 'city', 'edm', 'arcade'].includes(prevBp.defaultBgm) ? prevBp.defaultBgm : 'calm'),
+    perfectWindowMs,
+    greatWindowMs,
+    star1Pct,
+    star2Pct,
+    star3Pct,
+    feverCombo: clampNum(inBp.feverCombo, prevBp.feverCombo, 5, 100),
+  };
+
   const key = String(input.patientId || input.deviceId || existing.patientId || 'default').trim() || 'default';
   return {
     patientId: key,
@@ -652,6 +685,7 @@ function sanitizeConfig(input, existing = DEFAULT_CONFIG) {
     battleEnabled: Boolean(input.battleEnabled !== undefined ? input.battleEnabled : existing.battleEnabled !== false),
     enabledGames,
     gameParams,
+    beatParams,
     perGame,
     checkinSlots: sanitizeCheckinSlots(
       input.checkinSlots !== undefined ? input.checkinSlots : existing.checkinSlots,
@@ -1291,6 +1325,7 @@ const server = http.createServer(async (req, res) => {
         ...rawCfg,
         enabledGames: { ...DEFAULT_ENABLED_GAMES, ...(rawCfg.enabledGames || {}) },
         gameParams: { ...DEFAULT_GAME_PARAMS, ...(rawCfg.gameParams || {}) },
+        beatParams: { ...DEFAULT_BEAT_PARAMS, ...(rawCfg.beatParams || {}) },
       };
       const patient = store.patients.find((p) => p.id === key) || null;
       return sendJson(res, 200, {
