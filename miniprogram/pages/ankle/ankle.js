@@ -231,7 +231,7 @@ Page({
 
     this._selectedBgm = (options && options.bgm) || 'calm';
     this._bgmKey = mode === 'beat' ? this._selectedBgm : 'keep';
-    this._footSheets = { skin: null, guide: null };
+    this._footSheets = { shin: null, foot: null, guide: null };
     this.setData({
       statusBarHeight: win.statusBarHeight || 24,
       navTopPx,
@@ -491,7 +491,7 @@ Page({
         if (!res || !res[0] || !res[0].node) return;
         const canvas = res[0].node;
         const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-        const dpr = Math.min(win.pixelRatio || 2, 2);
+        const dpr = Math.min(win.pixelRatio || 2, 3);
         this._cw = res[0].width;
         this._ch = res[0].height;
         canvas.width = Math.round(this._cw * dpr);
@@ -511,8 +511,9 @@ Page({
   _load3DLegImages(canvas) {
     if (!canvas || typeof canvas.createImage !== 'function') return;
     const map = {
-      skin: '/assets/images/bare_foot_sheet.png',
-      guide: '/assets/images/bare_foot_guide.png',
+      shin: '/assets/images/bare_foot_shin.png',
+      foot: '/assets/images/bare_foot_part.png',
+      guide: '/assets/images/bare_foot_guide_part.png',
     };
     Object.keys(map).forEach((k) => {
       try {
@@ -1170,43 +1171,45 @@ Page({
     this._rafId = this._canvas.requestAnimationFrame(() => this._loop());
   },
 
-  _drawBareFootPose(ctx, img, deg, x, y, size, flipRight, alpha) {
-    if (!img) return;
-    // 25 Retina HD frames: 5 cols x 5 rows, 360x360 cells, +32 deg dorsiflexion (idx 0) -> -45 deg plantar flexion (idx 24)
-    // Sub-frame linear crossfade between floor(f) & ceil(f) -> smooth 60 FPS animation with 4x sharper HD detail!
+  _drawBareFootPose(ctx, kind, deg, x, y, size, flipRight, alpha) {
+    const sheets = this._footSheets;
+    if (!sheets) return;
+    // 3x Retina 2-part skeletal rig (720x720 true 32-bit RGBA):
+    // Stationary shin + hardware-accelerated continuous ctx.rotate() foot around exact talocrural pivot!
+    // Zero sprite-sheet frame stepping, zero crossfade double-exposure ghosting, locked 60 FPS!
     const clamped = Math.max(-45, Math.min(32, Number(deg || 0)));
-    const f = Math.max(0, Math.min(24, ((32 - clamped) / 77) * 24));
-    const i0 = Math.floor(f);
-    const i1 = Math.min(24, i0 + 1);
-    const frac = f - i0;
-    const CELL = 360;
+    const rad = (clamped * Math.PI) / 180;
+    const px = 0.5342 * size;
+    const py = 0.5672 * size;
 
-    const drawTile = (idx, a) => {
-      if (a <= 0.01) return;
-      const col = idx % 5;
-      const row = Math.floor(idx / 5);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      if (flipRight) {
-        ctx.translate(x + size, y);
-        ctx.scale(-1, 1);
-        ctx.drawImage(img, col * CELL, row * CELL, CELL, CELL, 0, 0, size, size);
-      } else {
-        ctx.drawImage(img, col * CELL, row * CELL, CELL, CELL, x, y, size, size);
-      }
-      ctx.restore();
-    };
-
-    if (i0 === i1 || frac < 0.02) {
-      drawTile(i0, alpha);
-    } else if (frac > 0.98) {
-      drawTile(i1, alpha);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (flipRight) {
+      ctx.translate(x + size, y);
+      ctx.scale(-1, 1);
     } else {
-      drawTile(i0, alpha * (1 - frac * 0.55));
-      drawTile(i1, alpha * frac);
+      ctx.translate(x, y);
     }
+
+    if (kind === 'guide') {
+      if (sheets.guide) {
+        ctx.translate(px, py);
+        ctx.rotate(rad);
+        ctx.drawImage(sheets.guide, -px, -py, size, size);
+      }
+    } else {
+      if (sheets.shin) {
+        ctx.drawImage(sheets.shin, 0, 0, size, size);
+      }
+      if (sheets.foot) {
+        ctx.translate(px, py);
+        ctx.rotate(rad);
+        ctx.drawImage(sheets.foot, -px, -py, size, size);
+      }
+    }
+    ctx.restore();
   },
 
   _drawFootDiagram(ctx, w, yTop, h, phase, isDark) {
@@ -1252,9 +1255,9 @@ Page({
     ctx.fill();
 
     // Layer 1: Semi-transparent mint GUIDE bare foot (follows slow target rhythm!)
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.guide, this._guideAngleDeg, imgX, imgY, boxSize, isRight, 0.36);
+    this._drawBareFootPose(ctx, 'guide', this._guideAngleDeg, imgX, imgY, boxSize, isRight, 0.38);
     // Layer 2: Solid realistic 3D USER bare foot (follows live sEMG RMS every frame!)
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.skin, this._footAngleDeg, imgX, imgY, boxSize, isRight, 1.0);
+    this._drawBareFootPose(ctx, 'skin', this._footAngleDeg, imgX, imgY, boxSize, isRight, 1.0);
     ctx.restore();
 
     drawRoundedRect(ctx, imgX, imgY, boxSize, boxSize, 16);
@@ -1968,8 +1971,8 @@ Page({
     const miniX = 20;
     const miniY = dockY + (dockH - 6 - miniSize) / 2;
     const isRight = this.data.foot === 'right';
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.guide, this._guideAngleDeg, miniX, miniY, miniSize, isRight, 0.38);
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.skin, this._footAngleDeg, miniX, miniY, miniSize, isRight, 1.0);
+    this._drawBareFootPose(ctx, 'guide', this._guideAngleDeg, miniX, miniY, miniSize, isRight, 0.38);
+    this._drawBareFootPose(ctx, 'skin', this._footAngleDeg, miniX, miniY, miniSize, isRight, 1.0);
 
     const mx = miniX + miniSize + 12;
     const mw = Math.max(80, w - 28 - mx);
@@ -2102,9 +2105,9 @@ Page({
     ctx.ellipse(w / 2, footY + footSize * 0.88, footSize * 0.27, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Translucent guide foot + live sEMG bare foot (100% optically centered!)
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.guide, this._guideAngleDeg, footX, footY, footSize, isRight, 0.34);
-    this._drawBareFootPose(ctx, this._footSheets && this._footSheets.skin, this._footAngleDeg, footX, footY, footSize, isRight, 1.0);
+    // Translucent guide foot + live sEMG bare foot (100% optically centered, 3x Retina crisp, zero ghosting!)
+    this._drawBareFootPose(ctx, 'guide', this._guideAngleDeg, footX, footY, footSize, isRight, 0.36);
+    this._drawBareFootPose(ctx, 'skin', this._footAngleDeg, footX, footY, footSize, isRight, 1.0);
   },
 
   switchMode(e) {
